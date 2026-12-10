@@ -1,0 +1,36 @@
+name: GlintSDF CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run workspace unit & integration tests (incl. zero-alloc DSP & comm-spike isolation)
+        run: cargo test --workspace
+      - name: Build release workspace
+        run: cargo build --workspace --release
+
+  python-trace-and-onnx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: pip install numpy onnx onnxruntime
+      - name: Generate synthetic 4-cell ISAC CIR trace
+        run: python3 sionna_rt_gen/generate_isac_scene.py --mode synthetic --cells 4 --cpis 40 --out sionna_rt_gen/traces/ci_4cell.bin
+      - name: Train & verify ONNX Range-Doppler model
+        run: python3 sionna_rt_gen/train_export_onnx.py --trace sionna_rt_gen/traces/ci_4cell.bin --out sionna_rt_gen/models/ci_model.onnx --epochs 100

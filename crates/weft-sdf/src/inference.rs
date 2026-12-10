@@ -153,6 +153,24 @@ pub struct OrtInferenceEngine {
     localizer: CfarHeuristicEngine,
 }
 
+static ORT_ENV: std::sync::OnceLock<Result<ort::environment::Environment, String>> =
+    std::sync::OnceLock::new();
+
+fn shared_ort_env() -> Result<ort::environment::Environment, InferenceError> {
+    let res = ORT_ENV.get_or_init(|| {
+        let env_builder = if let Ok(dylib_path) = std::env::var("ORT_DYLIB_PATH") {
+            ort::init_from(dylib_path).map_err(|e| e.to_string())?
+        } else {
+            ort::init()
+        };
+        env_builder
+            .with_name("glint-weft-sdf")
+            .build()
+            .map_err(|e| e.to_string())
+    });
+    res.clone().map_err(InferenceError::Ort)
+}
+
 impl OrtInferenceEngine {
     /// Attempts to initialize ONNX Runtime dynamically and load `model_path`.
     ///
@@ -164,10 +182,7 @@ impl OrtInferenceEngine {
             return Err(InferenceError::ModelNotFound(path.display().to_string()));
         }
 
-        let env = ort::init()
-            .with_name("glint-weft-sdf")
-            .build()
-            .map_err(|e| InferenceError::Ort(e.to_string()))?;
+        let env = shared_ort_env()?;
 
         let session = ort::session::Session::builder(&env)
             .map_err(|e| InferenceError::Ort(e.to_string()))?

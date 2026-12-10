@@ -38,12 +38,45 @@ python3 sionna_rt_gen/generate_isac_scene.py --mode synthetic --cells 4 --cpis 1
 ```
 *(On Colab+ GPU with NVIDIA Sionna RT installed, pass `--mode sionna` to ray-trace the 3D Munich urban street canyon via Mitsuba 3.)*
 
-### 3. Run the End-to-End Multi-Cell Benchmark (GlintSDF vs. Locked Mutex Baseline)
+### 3. Train & Export the Range-Doppler ONNX Model (CPU or Colab+ GPU)
 ```bash
+python3 sionna_rt_gen/train_export_onnx.py \
+  --trace sionna_rt_gen/traces/munich_isac_4cell.bin \
+  --out sionna_rt_gen/models/range_doppler_cnn.onnx
+```
+
+### 4. Run End-to-End Benchmarks (GlintSDF CFAR & ONNX Runtime vs. Rust Mutex & Python SDF)
+```bash
+# GlintSDF (CFAR) + Rust MutexBaseline + Communication-Plane Isolation Sweep
 ./target/release/glint-bench \
   --cells 1,2,4 \
   --trace sionna_rt_gen/traces/munich_isac_4cell.bin \
-  --json-out bench_results.json
+  --comm-spike-sweep \
+  --json-out bench_cfar.json \
+  --comm-json-out comm_isolation.json
+
+# GlintSDF with live ONNX Runtime (`ort`) inference
+ORT_DYLIB_PATH=$(python3 -c "import onnxruntime, pathlib; print(next(pathlib.Path(onnxruntime.__file__).parent.glob('capi/libonnxruntime.so*')))") \
+./target/release/glint-bench \
+  --cells 1,2,4 \
+  --trace sionna_rt_gen/traces/munich_isac_4cell.bin \
+  --onnx-model sionna_rt_gen/models/range_doppler_cnn.onnx \
+  --json-out bench_ort.json
+
+# Python SDF baseline (queue.Queue + NumPy FFT + ONNX Runtime)
+python3 baselines/python_sdf_baseline.py \
+  --cells 1,2,4 \
+  --trace sionna_rt_gen/traces/munich_isac_4cell.bin \
+  --onnx-model sionna_rt_gen/models/range_doppler_cnn.onnx \
+  --json-out python_baseline.json
+
+# Generate IEEE TWC / ACM CoNEXT paper figures (PNG + PDF)
+python3 scripts/plot_paper_figures.py \
+  --rust-cfar bench_cfar.json \
+  --rust-ort bench_ort.json \
+  --python-base python_baseline.json \
+  --comm-sweep comm_isolation.json \
+  --out-dir paper_figures
 ```
 
 ## NVIDIA 6G Developer Program Integration

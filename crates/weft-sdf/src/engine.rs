@@ -32,7 +32,7 @@ impl WeftConfig {
         Self {
             gnbs: default_urban_gnb_layout(num_cells),
             correlation_window_ns: 20_000_000,
-            min_cells_for_fusion: num_cells.clamp(1, 2),
+            min_cells_for_fusion: num_cells.clamp(1, 4),
             association_gate_m: 8.0,
             track_timeout_ns: 5_000_000_000,
             pin_core_idx: None,

@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package glint.sdf.v1;
+
+// 3GPP 6G Integrated Sensing and Communications (ISAC) Sensing Exposure Service.
+service SensingDataFunction {
+  // Server-streaming real-time spatial alerts emitted by WeftSDF.
+  rpc SubscribeSpatialAlerts(AlertSubscription) returns (stream SpatialAlertMsg);
+
+  // Unary health and pipeline telemetry snapshot.
+  rpc GetTelemetry(TelemetryRequest) returns (TelemetryResponse);
+}
+
+enum TargetClass {
+  TARGET_CLASS_CLUTTER = 0;
+  TARGET_CLASS_PEDESTRIAN = 1;
+  TARGET_CLASS_VEHICLE = 2;
+  TARGET_CLASS_UAV = 3;
+}
+
+message StageTimestampsMsg {
+  uint64 t_rf_ingress_ns = 1;
+  uint64 t_cleave_done_ns = 2;
+  uint64 t_weft_infer_done_ns = 3;
+  uint64 t_alert_emit_ns = 4;
+}
+
+message SpatialAlertMsg {
+  uint64 alert_id = 1;
+  uint32 track_id = 2;
+  uint32 contributing_cells_mask = 3;
+  TargetClass target_class = 4;
+  float confidence = 5;
+  float range_m = 6;
+  float pos_x_m = 7;
+  float pos_y_m = 8;
+  float vel_x_mps = 9;
+  float vel_y_mps = 10;
+  float speed_mps = 11;
+  StageTimestampsMsg timestamps = 12;
+}
+
+message AlertSubscription {
+  // Optional filter: only stream alerts within `max_range_m` (0 = all).
+  float max_range_m = 1;
+  // Minimum confidence threshold in [0.0, 1.0].
+  float min_confidence = 2;
+}
+
+message TelemetryRequest {}
+
+message TelemetryResponse {
+  uint64 comm_frames_forwarded = 1;
+  uint64 comm_frames_dropped = 2;
+  uint64 sensing_echoes_forwarded = 3;
+  uint64 sensing_dropped_oldest = 4;
+  uint64 alerts_emitted = 5;
+}

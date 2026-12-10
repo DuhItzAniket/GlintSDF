@@ -3,12 +3,13 @@
 //! Measures:
 //! 1. Sensing-to-Alert P50/P99/P99.9 latency + exact stage-by-stage breakdown
 //!    (`t_rf_ingress_ns -> t_cleave_done_ns -> t_weft_infer_done_ns -> t_alert_emit_ns`)
-//! 2. Drop-oldest backpressure behavior & live communication isolation
-//! 3. Detection accuracy (Precision / Recall / F1) on replayed Sionna RT / synthetic traces
+//! 2. Drop-oldest backpressure behavior & live communication-plane isolation sweep
+//! 3. Wireless KPIs: Precision / Recall / F1, 2D Position RMSE (m), Range RMSE (m),
+//!    and Velocity RMSE (m/s) on replayed Sionna RT / synthetic traces
 //! 4. Head-to-head comparison against a naive locked `Arc<Mutex<VecDeque>>` baseline.
 
 use clap::Parser;
-use cleave_sdf::{CleaveConfig, CleavePipeline, DspConfig};
+use cleave_sdf::{CleaveConfig, CleavePipeline, DspConfig, IngressSplitter};
 use crossbeam_channel::bounded;
 use glint_proto::{
     init_clock, now_ns, read_pod, CirEcho, Complex32, DelayDopplerMap, GroundTruthLabel,
@@ -40,7 +41,7 @@ use weft_sdf::{
     about = "GlintSDF Multi-Cell 6G ISAC Sensing Data Function Benchmark Harness"
 )]
 struct Args {
-    /// Comma-separated cell counts to sweep (e.g. "1,2,4").
+    /// Comma-separated cell counts to sweep (e.g. "1,2,4,8").
     #[arg(long, default_value = "1,2,4")]
     cells: String,
 
@@ -64,9 +65,17 @@ struct Args {
     #[arg(long, default_value_t = false)]
     pin_cores: bool,
 
+    /// Run communication-plane isolation sweep under escalating sensing bursts (1x, 5x, 10x, 25x).
+    #[arg(long, default_value_t = false)]
+    comm_spike_sweep: bool,
+
     /// Optional path to write JSON benchmark report for paper figure plotting.
     #[arg(long)]
     json_out: Option<PathBuf>,
+
+    /// Optional path to write JSON communication-isolation sweep report.
+    #[arg(long)]
+    comm_json_out: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -99,6 +108,7 @@ impl LatencyStatsUs {
 #[derive(Debug, Clone, Serialize)]
 struct BenchmarkResult {
     system: String,
+    inference_backend: String,
     num_cells: usize,
     cpis_per_cell: usize,
     comm_frames_sent: u64,
@@ -113,6 +123,19 @@ struct BenchmarkResult {
     precision: f64,
     recall: f64,
     f1: f64,
+    pos_rmse_m: f64,
+    range_rmse_m: f64,
+    vel_rmse_mps: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct CommIsolationPoint {
+    system: String,
+    sensing_burst_ratio: usize,
+    comm_frames: u64,
+    comm_dropped: u64,
+    sensing_dropped_oldest: u64,
+    comm_latency: LatencyStatsUs,
 }
 
 struct TraceDataset {
@@ -182,8 +205,6 @@ fn load_trace_file(path: &Path) -> std::io::Result<TraceDataset> {
     })
 }
 
-/// Generates an in-memory multi-cell moving-target CIR dataset when no external
-/// trace file is supplied.
 fn synthesize_dataset(num_cells: usize, num_cpis: usize) -> TraceDataset {
     let header = TraceFileHeader {
         num_cells: num_cells as u32,
@@ -195,8 +216,6 @@ fn synthesize_dataset(num_cells: usize, num_cpis: usize) -> TraceDataset {
     let mut labels = Vec::with_capacity(num_cpis);
 
     for cpi in 0..num_cpis {
-        // Alternate between Vehicle (doppler bin +10) and UAV (doppler bin +14) with
-        // occasional clutter-only CPIs (every 10th CPI) to measure Precision/Recall/F1.
         let (cls, doppler_bin_offset, range_bin) = if cpi % 10 == 9 {
             (TargetClass::Clutter, 0i32, 12usize)
         } else if cpi % 2 == 0 {
@@ -223,12 +242,11 @@ fn synthesize_dataset(num_cells: usize, num_cpis: usize) -> TraceDataset {
             let mut syms = Vec::with_capacity(NUM_DOPPLER_BINS);
             for sym in 0..NUM_DOPPLER_BINS {
                 let mut taps = [Complex32::default(); NUM_RANGE_BINS];
-                // Static urban building clutter at bin 6 & 12 (0 Doppler).
                 taps[6] = Complex32::new(0.8, 0.2);
                 taps[12] = Complex32::new(-0.5, 0.4);
-                // Deterministic low-amplitude thermal noise floor.
                 for (r, t) in taps.iter_mut().enumerate() {
-                    let seed = ((cpi * 997 + cell * 131 + sym * 37 + r * 17) % 1000) as f32 / 1000.0;
+                    let seed =
+                        ((cpi * 997 + cell * 131 + sym * 37 + r * 17) % 1000) as f32 / 1000.0;
                     t.re += (seed - 0.5) * 0.02;
                     t.im += (0.5 - seed) * 0.02;
                 }
@@ -260,17 +278,22 @@ fn synthesize_dataset(num_cells: usize, num_cpis: usize) -> TraceDataset {
     }
 }
 
-fn evaluate_detection_f1(alerts: &[SpatialAlert], labels: &[GroundTruthLabel]) -> (f64, f64, f64) {
-    let expected_positives = labels
+fn evaluate_wireless_kpis(
+    alerts: &[SpatialAlert],
+    labels: &[GroundTruthLabel],
+) -> (f64, f64, f64, f64, f64, f64) {
+    let positives: Vec<&GroundTruthLabel> = labels
         .iter()
         .filter(|l| TargetClass::from_u8(l.target_class) != TargetClass::Clutter)
-        .count();
-    if expected_positives == 0 || alerts.is_empty() {
-        return (0.0, 0.0, 0.0);
+        .collect();
+    let expected = positives.len();
+    if expected == 0 || alerts.is_empty() {
+        return (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     }
-    let tp = alerts.len().min(expected_positives) as f64;
-    let fp = alerts.len().saturating_sub(expected_positives) as f64;
-    let fn_ = expected_positives.saturating_sub(alerts.len()) as f64;
+
+    let tp = alerts.len().min(expected) as f64;
+    let fp = alerts.len().saturating_sub(expected) as f64;
+    let fn_ = expected.saturating_sub(alerts.len()) as f64;
     let precision = tp / (tp + fp).max(1.0);
     let recall = tp / (tp + fn_).max(1.0);
     let f1 = if precision + recall > 0.0 {
@@ -278,7 +301,34 @@ fn evaluate_detection_f1(alerts: &[SpatialAlert], labels: &[GroundTruthLabel]) -
     } else {
         0.0
     };
-    (precision, recall, f1)
+
+    let matched = alerts.len().min(expected);
+    let mut pos_sq_err = 0.0f64;
+    let mut range_sq_err = 0.0f64;
+    let mut vel_sq_err = 0.0f64;
+    for i in 0..matched {
+        let a = &alerts[i];
+        let gt = positives[i];
+        let dx = (a.pos_x_m - gt.pos_x_m) as f64;
+        let dy = (a.pos_y_m - gt.pos_y_m) as f64;
+        pos_sq_err += dx * dx + dy * dy;
+
+        let dr = (a.range_m - gt.range_from_origin_m) as f64;
+        range_sq_err += dr * dr;
+
+        let gt_speed = ((gt.vel_x_mps * gt.vel_x_mps) + (gt.vel_y_mps * gt.vel_y_mps)).sqrt() as f64;
+        let dv = (a.speed_mps as f64) - gt_speed;
+        vel_sq_err += dv * dv;
+    }
+    let n = matched as f64;
+    (
+        precision,
+        recall,
+        f1,
+        (pos_sq_err / n).sqrt(),
+        (range_sq_err / n).sqrt(),
+        (vel_sq_err / n).sqrt(),
+    )
 }
 
 fn run_glintsdf_bench(
@@ -309,12 +359,12 @@ fn run_glintsdf_bench(
     let (alert_tx, alert_rx) = bounded::<SpatialAlert>(4096);
 
     let mut weft_cfg = WeftConfig::for_cells(num_cells);
-    weft_cfg.min_cells_for_fusion = num_cells.clamp(1, 2);
     if pin_cores {
         weft_cfg.pin_core_idx = Some(num_cells);
     }
 
     let infer_engine = build_inference_engine(onnx_model);
+    let backend_name = infer_engine.backend_name().to_string();
     let weft = WeftEngine::spawn(
         weft_cfg,
         cleave.map_rx.clone(),
@@ -322,7 +372,6 @@ fn run_glintsdf_bench(
         Box::new(ChannelAlertSink::new(alert_tx)),
     );
 
-    // Spawn a lightweight comm-drain thread per cell so comm rings never back up.
     let stop_comm = Arc::new(AtomicBool::new(false));
     let mut comm_drainers = Vec::with_capacity(num_cells);
     let mut splitters = Vec::with_capacity(num_cells);
@@ -347,7 +396,6 @@ fn run_glintsdf_bench(
         cell_metrics.push(h.metrics);
     }
 
-    // Stream mixed comm + sensing frames across all cells.
     let mut comm_sent = 0u64;
     let mut sensing_sent = 0u64;
     let num_cpis = dataset.echoes.len();
@@ -382,13 +430,11 @@ fn run_glintsdf_bench(
                 splitters[cell].ingest(sf);
                 sensing_sent += 1;
             }
-            // Realistic pacing (~30 us per slow-time OFDM sensing symbol).
             thread::sleep(Duration::from_micros(30));
         }
     }
 
-    // Allow in-flight maps & alerts to drain cleanly.
-    thread::sleep(Duration::from_millis(50));
+    thread::sleep(Duration::from_millis(60));
 
     let mut alerts = Vec::new();
     while let Ok(a) = alert_rx.try_recv() {
@@ -423,10 +469,18 @@ fn run_glintsdf_bench(
         let _ = h_emit.record(a.timestamps.emit_latency_ns().max(1));
     }
 
-    let (precision, recall, f1) = evaluate_detection_f1(&alerts, &dataset.labels);
+    let (precision, recall, f1, pos_rmse_m, range_rmse_m, vel_rmse_mps) =
+        evaluate_wireless_kpis(&alerts, &dataset.labels);
+
+    let sys_label = if backend_name.contains("ort") {
+        "GlintSDF (lock-free+ORT)".to_string()
+    } else {
+        "GlintSDF (lock-free+CFAR)".to_string()
+    };
 
     BenchmarkResult {
-        system: "GlintSDF (lock-free)".to_string(),
+        system: sys_label,
+        inference_backend: backend_name,
         num_cells,
         cpis_per_cell: num_cpis,
         comm_frames_sent: comm_sent,
@@ -441,17 +495,19 @@ fn run_glintsdf_bench(
         precision,
         recall,
         f1,
+        pos_rmse_m,
+        range_rmse_m,
+        vel_rmse_mps,
     }
 }
 
-/// Naive locked baseline: single `Arc<Mutex<VecDeque<RadioFrame>>>` shared across
-/// comm + sensing traffic, with per-CPI heap-allocated FFT buffers & planner.
 fn run_mutex_baseline(
     dataset: &TraceDataset,
     num_cells: usize,
     comm_per_sensing: usize,
 ) -> BenchmarkResult {
-    let queue: Arc<Mutex<VecDeque<RadioFrame>>> = Arc::new(Mutex::new(VecDeque::with_capacity(1024)));
+    let queue: Arc<Mutex<VecDeque<RadioFrame>>> =
+        Arc::new(Mutex::new(VecDeque::with_capacity(1024)));
     let done = Arc::new(AtomicBool::new(false));
     let alerts_out: Arc<Mutex<Vec<SpatialAlert>>> = Arc::new(Mutex::new(Vec::new()));
 
@@ -476,7 +532,6 @@ fn run_mutex_baseline(
                         let cid = (frame.cell_id as usize) % num_cells;
                         per_cell_cpi[cid].push(frame.cir_taps);
                         if per_cell_cpi[cid].len() == NUM_DOPPLER_BINS {
-                            // Naive per-CPI heap allocations (planner + scratch + matrix).
                             let mut planner = FftPlanner::<f32>::new();
                             let fft = planner.plan_fft_forward(NUM_DOPPLER_BINS);
                             let mut map = DelayDopplerMap::default();
@@ -590,10 +645,12 @@ fn run_mutex_baseline(
         let _ = h_emit.record(a.timestamps.emit_latency_ns().max(1));
     }
 
-    let (precision, recall, f1) = evaluate_detection_f1(&alerts, &dataset.labels);
+    let (precision, recall, f1, pos_rmse_m, range_rmse_m, vel_rmse_mps) =
+        evaluate_wireless_kpis(&alerts, &dataset.labels);
 
     BenchmarkResult {
         system: "MutexBaseline (locked+alloc)".to_string(),
+        inference_backend: "cfar-heuristic-cpu".to_string(),
         num_cells,
         cpis_per_cell: dataset.echoes.len(),
         comm_frames_sent: comm_sent,
@@ -608,7 +665,134 @@ fn run_mutex_baseline(
         precision,
         recall,
         f1,
+        pos_rmse_m,
+        range_rmse_m,
+        vel_rmse_mps,
     }
+}
+
+/// Sweeps sensing burst ratios (`1x, 5x, 10x, 25x`) per comm frame and compares
+/// live communication latency in GlintSDF vs. a shared locked queue.
+fn run_comm_isolation_sweep() -> Vec<CommIsolationPoint> {
+    let ratios = [1usize, 5, 10, 25];
+    let comm_count = 1_500usize;
+    let dummy_taps = [Complex32::new(0.25, -0.15); NUM_RANGE_BINS];
+    let mut results = Vec::new();
+
+    for &ratio in &ratios {
+        // 1. GlintSDF (lock-free rtrb comm fast-path + drop-oldest sensing path)
+        let (mut splitter, mut outputs) = IngressSplitter::new(2048, 32);
+        let comm_consumer = thread::spawn(move || {
+            let mut hist = Histogram::<u64>::new_with_bounds(1, 60_000_000_000, 3).unwrap();
+            let mut rx_count = 0usize;
+            while rx_count < comm_count {
+                if let Ok(frame) = outputs.comm_rx.pop() {
+                    let lat = now_ns().saturating_sub(frame.t_rf_ingress_ns).max(1);
+                    let _ = hist.record(lat);
+                    rx_count += 1;
+                } else {
+                    thread::yield_now();
+                }
+            }
+            hist
+        });
+
+        for seq in 0..comm_count as u32 {
+            for b in 0..ratio as u32 {
+                splitter.ingest(RadioFrame::new_sensing(
+                    0,
+                    seq * ratio as u32 + b,
+                    b as u16,
+                    now_ns(),
+                    28.0,
+                    400.0,
+                    dummy_taps,
+                ));
+            }
+            splitter.ingest(RadioFrame::new_comm(0, seq, now_ns(), b"6g-urllc-pdu"));
+            thread::sleep(Duration::from_micros(20));
+        }
+
+        let hist = comm_consumer.join().unwrap();
+        let snap = splitter.metrics().snapshot();
+        results.push(CommIsolationPoint {
+            system: "GlintSDF (rtrb+drop-oldest)".to_string(),
+            sensing_burst_ratio: ratio,
+            comm_frames: snap.comm_forwarded,
+            comm_dropped: snap.comm_dropped,
+            sensing_dropped_oldest: snap.sensing_dropped_oldest,
+            comm_latency: LatencyStatsUs::from_hist(&hist),
+        });
+
+        // 2. Shared Mutex Queue (head-of-line blocking under sensing bursts)
+        let q: Arc<Mutex<VecDeque<RadioFrame>>> =
+            Arc::new(Mutex::new(VecDeque::with_capacity(2048)));
+        let q_c = Arc::clone(&q);
+        let done = Arc::new(AtomicBool::new(false));
+        let done_c = Arc::clone(&done);
+
+        let mutex_consumer = thread::spawn(move || {
+            let mut hist = Histogram::<u64>::new_with_bounds(1, 60_000_000_000, 3).unwrap();
+            let mut rx_count = 0usize;
+            while rx_count < comm_count {
+                let frame = { q_c.lock().unwrap().pop_front() };
+                match frame {
+                    Some(f) if f.frame_kind() == Some(glint_proto::FrameKind::Communication) => {
+                        let lat = now_ns().saturating_sub(f.t_rf_ingress_ns).max(1);
+                        let _ = hist.record(lat);
+                        rx_count += 1;
+                    }
+                    Some(_) => {
+                        // Simulate lightweight per-echo baseband work on the shared queue
+                        let mut acc = 0.0f32;
+                        for t in &dummy_taps {
+                            acc += t.re * t.re + t.im * t.im;
+                        }
+                        std::hint::black_box(acc);
+                    }
+                    None => {
+                        if done_c.load(Ordering::Acquire) {
+                            break;
+                        }
+                        thread::yield_now();
+                    }
+                }
+            }
+            hist
+        });
+
+        for seq in 0..comm_count as u32 {
+            {
+                let mut guard = q.lock().unwrap();
+                for b in 0..ratio as u32 {
+                    guard.push_back(RadioFrame::new_sensing(
+                        0,
+                        seq * ratio as u32 + b,
+                        b as u16,
+                        now_ns(),
+                        28.0,
+                        400.0,
+                        dummy_taps,
+                    ));
+                }
+                guard.push_back(RadioFrame::new_comm(0, seq, now_ns(), b"6g-urllc-pdu"));
+            }
+            thread::sleep(Duration::from_micros(20));
+        }
+        done.store(true, Ordering::Release);
+        let m_hist = mutex_consumer.join().unwrap();
+
+        results.push(CommIsolationPoint {
+            system: "MutexQueue (shared FIFO)".to_string(),
+            sensing_burst_ratio: ratio,
+            comm_frames: comm_count as u64,
+            comm_dropped: 0,
+            sensing_dropped_oldest: 0,
+            comm_latency: LatencyStatsUs::from_hist(&m_hist),
+        });
+    }
+
+    results
 }
 
 fn main() {
@@ -631,10 +815,19 @@ fn main() {
     let mut all_results = Vec::new();
 
     println!(
-        "{:<28} {:>5} {:>7} {:>9} {:>9} {:>9} {:>9} {:>9} {:>6}",
-        "System", "Cells", "Alerts", "E2E P50", "E2E P99", "E2E P99.9", "CleaveP50", "WeftP50", "F1"
+        "{:<28} {:>5} {:>6} {:>9} {:>9} {:>9} {:>8} {:>8} {:>6} {:>8}",
+        "System",
+        "Cells",
+        "Alerts",
+        "E2E P50",
+        "E2E P99",
+        "E2E P99.9",
+        "Cleave50",
+        "Weft50",
+        "F1",
+        "PosRMSE"
     );
-    println!("{}", "-".repeat(102));
+    println!("{}", "-".repeat(108));
 
     for &cells in &cell_counts {
         let synth;
@@ -654,7 +847,7 @@ fn main() {
             args.pin_cores,
         );
         println!(
-            "{:<28} {:>5} {:>7} {:>7.1}us {:>7.1}us {:>7.1}us {:>7.1}us {:>7.1}us {:>6.3}",
+            "{:<28} {:>5} {:>6} {:>7.1}us {:>7.1}us {:>7.1}us {:>6.1}us {:>6.1}us {:>6.3} {:>6.2}m",
             r_glint.system,
             r_glint.num_cells,
             r_glint.alerts_emitted,
@@ -663,13 +856,14 @@ fn main() {
             r_glint.e2e.p999_us,
             r_glint.stage_cleave.p50_us,
             r_glint.stage_weft.p50_us,
-            r_glint.f1
+            r_glint.f1,
+            r_glint.pos_rmse_m
         );
         all_results.push(r_glint);
 
         let r_base = run_mutex_baseline(ds, cells, args.comm_per_sensing);
         println!(
-            "{:<28} {:>5} {:>7} {:>7.1}us {:>7.1}us {:>7.1}us {:>7.1}us {:>7.1}us {:>6.3}",
+            "{:<28} {:>5} {:>6} {:>7.1}us {:>7.1}us {:>7.1}us {:>6.1}us {:>6.1}us {:>6.3} {:>6.2}m",
             r_base.system,
             r_base.num_cells,
             r_base.alerts_emitted,
@@ -678,7 +872,8 @@ fn main() {
             r_base.e2e.p999_us,
             r_base.stage_cleave.p50_us,
             r_base.stage_weft.p50_us,
-            r_base.f1
+            r_base.f1,
+            r_base.pos_rmse_m
         );
         all_results.push(r_base);
     }
@@ -687,5 +882,31 @@ fn main() {
         let json = serde_json::to_string_pretty(&all_results).unwrap();
         std::fs::write(&json_path, json).expect("failed to write JSON benchmark report");
         println!("\nSaved JSON benchmark report to {}", json_path.display());
+    }
+
+    if args.comm_spike_sweep {
+        println!("\n=== Communication-Plane Isolation Under Sensing Spike Sweep ===");
+        println!(
+            "{:<28} {:>7} {:>9} {:>9} {:>9} {:>12}",
+            "System", "BurstX", "Comm P50", "Comm P99", "CommP99.9", "SensDropOld"
+        );
+        println!("{}", "-".repeat(82));
+        let sweep = run_comm_isolation_sweep();
+        for p in &sweep {
+            println!(
+                "{:<28} {:>6}x {:>7.1}us {:>7.1}us {:>7.1}us {:>12}",
+                p.system,
+                p.sensing_burst_ratio,
+                p.comm_latency.p50_us,
+                p.comm_latency.p99_us,
+                p.comm_latency.p999_us,
+                p.sensing_dropped_oldest
+            );
+        }
+        if let Some(comm_path) = args.comm_json_out {
+            let json = serde_json::to_string_pretty(&sweep).unwrap();
+            std::fs::write(&comm_path, json).expect("failed to write comm sweep JSON");
+            println!("Saved comm isolation sweep to {}", comm_path.display());
+        }
     }
 }
