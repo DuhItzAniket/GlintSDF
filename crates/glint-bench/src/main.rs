@@ -333,8 +333,13 @@ fn run_glintsdf_bench(
         let stop = Arc::clone(&stop_comm);
         comm_drainers.push(thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
-                while comm_rx.pop().is_ok() {}
-                std::hint::spin_loop();
+                let mut drained = false;
+                while comm_rx.pop().is_ok() {
+                    drained = true;
+                }
+                if !drained {
+                    thread::sleep(Duration::from_micros(50));
+                }
             }
             while comm_rx.pop().is_ok() {}
         }));
