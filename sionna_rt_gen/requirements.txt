@@ -1,0 +1,12 @@
+# Core CPU/Synthetic dependencies
+numpy>=1.26
+
+# NVIDIA Sionna RT (3D Urban Ray Tracing - GPU / Colab+ recommended)
+# sionna>=0.19.0
+# mitsuba>=3.5.0
+# tensorflow>=2.16.0
+
+# PyTorch Range-Doppler CNN training & ONNX export (GPU / Colab+ recommended)
+# torch>=2.3.0
+# onnx>=1.16.0
+# onnxruntime>=1.19.0

@@ -1,0 +1,16 @@
+[package]
+name = "cleave-sdf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glint-proto.workspace = true
+rtrb.workspace = true
+crossbeam-channel.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
+core_affinity.workspace = true
+
+[dev-dependencies]
+hdrhistogram.workspace = true

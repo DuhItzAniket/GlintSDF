@@ -1,0 +1,11 @@
+/target/
+**/*.rs.bk
+*.pdb
+__pycache__/
+*.py[cod]
+.venv/
+sionna_rt_gen/traces/*.bin
+sionna_rt_gen/traces/*.json
+sionna_rt_gen/models/*.onnx
+*.csv
+.DS_Store

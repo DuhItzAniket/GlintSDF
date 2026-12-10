@@ -1,0 +1,13 @@
+[package]
+name = "weft-sdf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glint-proto.workspace = true
+crossbeam-channel.workspace = true
+core_affinity.workspace = true
+ort.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

@@ -1,0 +1,9 @@
+[package]
+name = "glint-proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+quanta.workspace = true
+serde.workspace = true
