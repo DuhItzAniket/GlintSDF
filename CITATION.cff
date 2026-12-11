@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "GlintSDF: A Lock-Free Rust Sensing Data Function for Real-Time 6G Integrated Sensing and Communications"
+message: "If you use this software or dataset generator in your research, please cite it as below."
+type: software
+authors:
+  - given-names: Aniket
+    family-names: Kumar
+repository-code: "https://github.com/DuhItzAniket/GlintSDF"
+license: Apache-2.0
+version: "0.1.0"
+date-released: "2026-12-10"
+keywords:
+  - 6G
+  - ISAC
+  - Sensing Data Function
+  - Rust
+  - Lock-Free
+  - ONNX Runtime
+  - NVIDIA Sionna RT
