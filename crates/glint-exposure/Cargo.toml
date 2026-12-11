@@ -1,0 +1,16 @@
+[package]
+name = "glint-exposure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glint-proto.workspace = true
+cleave-sdf.workspace = true
+weft-sdf.workspace = true
+tokio.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+tracing.workspace = true

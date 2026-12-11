@@ -37,7 +37,7 @@ plt.rcParams.update(
 )
 
 
-def plot_latency_scaling(rust_cfar: list, rust_ort: list, py_base: list, out_dir: Path) -> None:
+def plot_latency_scaling(rust_cfar: list, rust_ort: list, go_base: list, py_base: list, out_dir: Path) -> None:
     cells = sorted({r["num_cells"] for r in rust_cfar if "GlintSDF" in r["system"]})
 
     def extract(records, substr, metric):
@@ -50,9 +50,9 @@ def plot_latency_scaling(rust_cfar: list, rust_ort: list, py_base: list, out_dir
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.0), sharey=False)
 
     series = [
+        ("GlintSDF (Lock-Free + CFAR)", rust_cfar, "GlintSDF", "#00A878", "s-"),
         ("GlintSDF (Lock-Free + ORT)", rust_ort, "GlintSDF", "#0066CC", "o-"),
-        ("GlintSDF (Lock-Free + CFAR)", rust_cfar, "GlintSDF", "#00A878", "s--"),
-        ("Rust MutexBaseline (Locked)", rust_cfar, "MutexBaseline", "#E67E22", "^:"),
+        ("Go SDF (Goroutines + GC)", go_base, "GoSDF", "#8E44AD", "v--"),
         ("Python SDF (Queue+NumPy+ORT)", py_base, "PythonSDF", "#C0392B", "D-."),
     ]
 
@@ -61,6 +61,8 @@ def plot_latency_scaling(rust_cfar: list, rust_ort: list, py_base: list, out_dir
         (axes[1], "p99_us", "Tail (P99) Sensing-to-Alert Latency"),
     ]:
         for label, data, key, color, style in series:
+            if not data:
+                continue
             y = extract(data, key, metric)
             ax.plot(cells, y, style, color=color, linewidth=2.0, markersize=6, label=label)
         ax.set_title(title, fontweight="bold")
@@ -70,14 +72,14 @@ def plot_latency_scaling(rust_cfar: list, rust_ort: list, py_base: list, out_dir
         ax.set_xticks(cells)
         ax.legend(frameon=True, loc="best")
 
-    fig.suptitle("GlintSDF Multi-Cell Latency Scaling vs. Baselines", fontweight="bold", y=1.02)
+    fig.suptitle("GlintSDF Multi-Cell Latency Scaling vs. Go (GC) & Python Baselines", fontweight="bold", y=1.02)
     fig.tight_layout()
     fig.savefig(out_dir / "fig1_latency_scaling.png", bbox_inches="tight")
     fig.savefig(out_dir / "fig1_latency_scaling.pdf", bbox_inches="tight")
     plt.close(fig)
 
 
-def plot_stage_breakdown(rust_cfar: list, rust_ort: list, py_base: list, out_dir: Path) -> None:
+def plot_stage_breakdown(rust_cfar: list, rust_ort: list, go_base: list, py_base: list, out_dir: Path) -> None:
     target_cell = max(r["num_cells"] for r in rust_ort if "GlintSDF" in r["system"])
 
     def pick(records, substr):
@@ -89,7 +91,7 @@ def plot_stage_breakdown(rust_cfar: list, rust_ort: list, py_base: list, out_dir
     rows = [
         ("GlintSDF\n(CFAR)", pick(rust_cfar, "GlintSDF")),
         ("GlintSDF\n(ONNX ORT)", pick(rust_ort, "GlintSDF")),
-        ("Rust Mutex\nBaseline", pick(rust_cfar, "MutexBaseline")),
+        ("Go SDF\n(GC)", pick(go_base, "GoSDF")),
         ("Python SDF\n(NumPy+ORT)", pick(py_base, "PythonSDF")),
     ]
     rows = [(lbl, r) for lbl, r in rows if r is not None]
@@ -211,6 +213,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rust-cfar", type=Path, required=True)
     parser.add_argument("--rust-ort", type=Path, required=True)
+    parser.add_argument("--go-base", type=Path, default=None)
     parser.add_argument("--python-base", type=Path, required=True)
     parser.add_argument("--comm-sweep", type=Path, required=True)
     parser.add_argument("--trace", type=Path, default=Path("sionna_rt_gen/traces/munich_isac_4cell.bin"))
@@ -220,11 +223,12 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     rust_cfar = json.loads(args.rust_cfar.read_text())
     rust_ort = json.loads(args.rust_ort.read_text())
+    go_base = json.loads(args.go_base.read_text()) if args.go_base and args.go_base.exists() else []
     py_base = json.loads(args.python_base.read_text())
     comm_data = json.loads(args.comm_sweep.read_text())
 
-    plot_latency_scaling(rust_cfar, rust_ort, py_base, args.out_dir)
-    plot_stage_breakdown(rust_cfar, rust_ort, py_base, args.out_dir)
+    plot_latency_scaling(rust_cfar, rust_ort, go_base, py_base, args.out_dir)
+    plot_stage_breakdown(rust_cfar, rust_ort, go_base, py_base, args.out_dir)
     plot_comm_isolation(comm_data, args.out_dir)
     plot_range_doppler_heatmaps(args.trace, args.out_dir)
     print(f"[GlintSDF] Generated all 4 IEEE paper figures in {args.out_dir}/")

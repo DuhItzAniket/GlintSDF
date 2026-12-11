@@ -4,6 +4,7 @@ members = [
     "crates/glint-proto",
     "crates/cleave-sdf",
     "crates/weft-sdf",
+    "crates/glint-exposure",
     "crates/glint-bench",
 ]
 
@@ -30,6 +31,8 @@ clap = { version = "4.5", features = ["derive"] }
 thiserror = "2.0"
 tracing = "0.1"
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net", "time"] }
+axum = { version = "0.8", features = ["ws"] }
 
 [profile.release]
 opt-level = 3
