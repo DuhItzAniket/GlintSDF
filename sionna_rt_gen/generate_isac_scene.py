@@ -151,6 +151,46 @@ def synthesize_cpi_cir(
     return cir
 
 
+def _solve_sionna_paths(rt, scene, seed: int = 41):
+    """Computes propagation paths across Sionna RT 1.x/2.x (PathSolver) and 0.19 (scene.compute_paths)."""
+    import inspect
+
+    if hasattr(rt, "PathSolver"):
+        solver = rt.PathSolver()
+        sig = inspect.signature(solver.__call__)
+        kwargs = {
+            "scene": scene,
+            "max_depth": 3,
+            "los": True,
+            "specular_reflection": True,
+            "diffuse_reflection": False,
+            "refraction": True,
+            "synthetic_array": True,
+            "seed": seed,
+        }
+        if "diffraction" in sig.parameters:
+            kwargs["diffraction"] = True
+        if "samples_per_src" in sig.parameters:
+            kwargs["samples_per_src"] = int(1e5)
+        filtered = {k: v for k, v in kwargs.items() if k in sig.parameters}
+        return solver(**filtered)
+    return scene.compute_paths(max_depth=3, diffraction=True)
+
+
+def _extract_cir_numpy(paths) -> Tuple[np.ndarray, np.ndarray]:
+    """Extracts complex channel coefficients `a` and delays `tau` as NumPy arrays."""
+    try:
+        a, tau = paths.cir(normalize_delays=False, out_type="numpy")
+    except TypeError:
+        a, tau = paths.cir()
+    if isinstance(a, tuple) and len(a) == 2:
+        a_np = np.asarray(a[0], dtype=np.float32) + 1j * np.asarray(a[1], dtype=np.float32)
+    else:
+        a_np = np.asarray(a)
+    tau_np = np.asarray(tau, dtype=np.float64)
+    return a_np, tau_np
+
+
 def generate_with_sionna_rt(
     num_cells: int,
     num_cpis: int,
@@ -161,14 +201,17 @@ def generate_with_sionna_rt(
 ) -> Tuple[List[np.ndarray], List[MovingTarget]]:
     """
     Loads NVIDIA Sionna RT's built-in 3D Munich urban street canyon scene,
-    places `num_cells` gNB transceivers, steps moving target scatterers, and
-    ray-traces time-varying CIRs.
+    places `num_cells` gNB transceivers above the Frauenkirche street canyon,
+    ray-traces 3D specular/diffracted urban multipath CIRs via `PathSolver`,
+    and synthesizes time-varying multi-cell ISAC CPIs with moving targets.
     """
     import sionna.rt as rt  # type: ignore
 
-    scene = rt.load_scene(rt.scene.munich)
+    try:
+        scene = rt.load_scene(rt.scene.munich, merge_shapes=True)
+    except TypeError:
+        scene = rt.load_scene(rt.scene.munich)
     scene.frequency = carrier_freq_ghz * 1e9
-    scene.synthetic_array = True
 
     scene.tx_array = rt.PlanarArray(
         num_rows=1,
@@ -187,22 +230,71 @@ def generate_with_sionna_rt(
         polarization="V",
     )
 
+    # Offset local 20 m x 20 m intersection into an open Munich plaza coordinate region.
+    munich_offset_x, munich_offset_y, gnb_z = 8.5, 21.0, 22.0
     gnb_positions = default_gnb_positions(num_cells)
     for idx, (gx, gy) in enumerate(gnb_positions):
-        tx = rt.Transmitter(name=f"gnb_tx_{idx}", position=[gx, gy, 12.0])
-        rx = rt.Receiver(name=f"gnb_rx_{idx}", position=[gx + 0.2, gy, 12.0])
+        tx = rt.Transmitter(
+            name=f"gnb_tx_{idx}",
+            position=[gx + munich_offset_x, gy + munich_offset_y, gnb_z],
+        )
+        rx = rt.Receiver(
+            name=f"gnb_rx_{idx}",
+            position=[gx + munich_offset_x + 0.3, gy + munich_offset_y, gnb_z],
+        )
         scene.add(tx)
         scene.add(rx)
+
+    # Step 1: Ray-trace the 3D Munich static urban canyon multipath background once.
+    print(f"[GlintSDF/SionnaRT] Ray-tracing 3D Munich urban canyon ({num_cells} gNBs, {carrier_freq_ghz} GHz)...")
+    static_paths = _solve_sionna_paths(rt, scene, seed=41)
+    a_np, tau_np = _extract_cir_numpy(static_paths)
+
+    tap_period_s = 1.0 / (bandwidth_mhz * 1e6)
+    munich_clutter = np.zeros((num_cells, NUM_RANGE_BINS), dtype=np.complex64)
+
+    if a_np.size > 0 and tau_np.size > 0:
+        # Reduce over antenna & time dimensions to obtain per-(rx, tx, path) taps.
+        # Typical Sionna RT shapes: a=[num_rx, rx_ant, num_tx, tx_ant, num_paths, time]
+        # tau=[num_rx, rx_ant, num_tx, tx_ant, num_paths] or [num_rx, num_tx, num_paths]
+        for cell in range(num_cells):
+            if a_np.ndim >= 5 and a_np.shape[0] > cell and a_np.shape[2] > cell:
+                cell_a = a_np[cell, 0, cell, 0]
+                if cell_a.ndim >= 2:
+                    cell_a = cell_a[..., 0]
+                if tau_np.ndim == 5:
+                    cell_tau = tau_np[cell, 0, cell, 0]
+                elif tau_np.ndim == 3:
+                    cell_tau = tau_np[cell, cell]
+                else:
+                    cell_tau = tau_np.reshape(-1)[: cell_a.size]
+            else:
+                cell_a = a_np.reshape(-1)
+                cell_tau = tau_np.reshape(-1)
+
+            n_p = min(cell_a.size, cell_tau.size)
+            for p_idx in range(n_p):
+                delay_s = float(cell_tau.reshape(-1)[p_idx])
+                amp = complex(cell_a.reshape(-1)[p_idx])
+                if not (math.isfinite(delay_s) and delay_s >= 0.0 and math.isfinite(amp.real) and math.isfinite(amp.imag)):
+                    continue
+                b = int(round(delay_s / tap_period_s)) % NUM_RANGE_BINS
+                munich_clutter[cell, b] += np.complex64(amp)
+
+        # Receiver AGC normalization: scale ray-traced 3D Munich clutter to realistic baseband level (~0.85)
+        max_mag = float(np.max(np.abs(munich_clutter)))
+        if max_mag > 1e-12:
+            munich_clutter = (munich_clutter / max_mag) * 0.85
+        print(
+            f"[GlintSDF/SionnaRT] Extracted 3D Munich multipath profile: "
+            f"a.shape={a_np.shape}, active_clutter_taps={int(np.count_nonzero(np.abs(munich_clutter) > 1e-3))}"
+        )
 
     all_cirs: List[np.ndarray] = []
     all_targets: List[MovingTarget] = []
 
     for cpi in range(num_cpis):
         target = sample_trajectory(cpi, num_cpis)
-        # Compute 3D multipath rays for static urban canyon background
-        paths = scene.compute_paths(max_depth=3, diffraction=True)
-        a, tau = paths.cir()
-        # Project ray-traced paths onto 64-tap delay grid and superimpose moving target Doppler
         base_cir = synthesize_cpi_cir(
             gnb_positions,
             target,
@@ -211,17 +303,8 @@ def generate_with_sionna_rt(
             symbol_duration_us,
             rng,
         )
-        # Blend ray-traced urban multipath power profile into delay taps
-        a_np = np.asarray(a)
-        tau_np = np.asarray(tau)
-        tap_period_s = 1.0 / (bandwidth_mhz * 1e6)
-        if a_np.size > 0 and tau_np.size > 0:
-            flat_a = a_np.reshape(-1)
-            flat_tau = tau_np.reshape(-1)
-            for amp, delay_s in zip(flat_a[:32], flat_tau[:32]):
-                b = int(round(float(delay_s) / tap_period_s))
-                if 0 <= b < NUM_RANGE_BINS:
-                    base_cir[:, :, b] += np.complex64(amp * 0.25)
+        # Superimpose physically ray-traced 3D Munich urban building clutter across slow time
+        base_cir += munich_clutter[:, None, :]
 
         all_cirs.append(base_cir)
         all_targets.append(target)
