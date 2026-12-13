@@ -15,11 +15,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Lint workspace with Clippy (zero warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run workspace unit & integration tests (incl. zero-alloc DSP & comm-spike isolation)
         run: cargo test --workspace
       - name: Build release workspace
         run: cargo build --workspace --release
+
+  go-baseline-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Build Go GC baseline
+        working-directory: baselines/go_sdf_baseline
+        run: go build ./...
 
   python-trace-and-onnx:
     runs-on: ubuntu-latest
@@ -32,5 +47,5 @@ jobs:
         run: pip install numpy onnx onnxruntime
       - name: Generate synthetic 4-cell ISAC CIR trace
         run: python3 sionna_rt_gen/generate_isac_scene.py --mode synthetic --cells 4 --cpis 40 --out sionna_rt_gen/traces/ci_4cell.bin
-      - name: Train & verify ONNX Range-Doppler model
-        run: python3 sionna_rt_gen/train_export_onnx.py --trace sionna_rt_gen/traces/ci_4cell.bin --out sionna_rt_gen/models/ci_model.onnx --epochs 100
+      - name: Train & verify Range-Invariant DopplerNet ONNX model
+        run: python3 sionna_rt_gen/train_export_onnx.py --trace sionna_rt_gen/traces/ci_4cell.bin --out sionna_rt_gen/models/ci_model.onnx --epochs 150

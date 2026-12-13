@@ -156,8 +156,8 @@ impl RangeDopplerProcessor {
                 self.range_fft
                     .process_with_scratch(&mut self.work_matrix[d], &mut self.fft_scratch);
                 let inv_n = 1.0 / (NUM_RANGE_BINS as f32);
-                for r in 0..NUM_RANGE_BINS {
-                    self.work_matrix[d][r] *= inv_n;
+                for cell in &mut self.work_matrix[d] {
+                    *cell *= inv_n;
                 }
             }
         }
@@ -171,8 +171,8 @@ impl RangeDopplerProcessor {
             for r in 0..NUM_RANGE_BINS {
                 // Compute slow-time mean across this CPI for range bin `r`.
                 let mut cpi_mean = Complex::new(0.0f32, 0.0f32);
-                for d in 0..NUM_DOPPLER_BINS {
-                    cpi_mean += self.work_matrix[d][r];
+                for row in &self.work_matrix {
+                    cpi_mean += row[r];
                 }
                 cpi_mean *= inv_d;
 
@@ -185,8 +185,8 @@ impl RangeDopplerProcessor {
 
                 // Subtract static clutter estimate (cancels 0-Doppler building reflections).
                 let clutter = self.clutter_ema[r];
-                for d in 0..NUM_DOPPLER_BINS {
-                    self.work_matrix[d][r] -= clutter;
+                for row in &mut self.work_matrix {
+                    row[r] -= clutter;
                 }
             }
             self.clutter_initialized = true;
@@ -204,9 +204,9 @@ impl RangeDopplerProcessor {
             self.doppler_fft
                 .process_with_scratch(&mut self.doppler_col, &mut self.fft_scratch);
 
-            for d in 0..NUM_DOPPLER_BINS {
+            for (d, &bin) in self.doppler_col.iter().enumerate() {
                 let shifted_d = (d + half) % NUM_DOPPLER_BINS;
-                let z = self.doppler_col[d] * inv_doppler_scale;
+                let z = bin * inv_doppler_scale;
                 let power = z.norm_sqr().max(POWER_FLOOR_EPS);
                 out.power_db[shifted_d][r] = 10.0 * power.log10();
             }
@@ -276,10 +276,10 @@ mod tests {
         let mut best_val = f32::NEG_INFINITY;
         let mut best_d = 0usize;
         let mut best_r = 0usize;
-        for d in 0..NUM_DOPPLER_BINS {
-            for r in 0..NUM_RANGE_BINS {
-                if map.power_db[d][r] > best_val {
-                    best_val = map.power_db[d][r];
+        for (d, row) in map.power_db.iter().enumerate() {
+            for (r, &val) in row.iter().enumerate() {
+                if val > best_val {
+                    best_val = val;
                     best_d = d;
                     best_r = r;
                 }

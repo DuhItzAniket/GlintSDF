@@ -75,13 +75,12 @@ impl SensingInferenceEngine for CfarHeuristicEngine {
         let mut peak_d = half_d;
         let mut peak_r = 0usize;
 
-        for d in 0..NUM_DOPPLER_BINS {
+        for (d, row) in map.power_db.iter().enumerate() {
             // Skip exact zero-Doppler static clutter ridge when searching for moving targets.
             if d == half_d {
                 continue;
             }
-            for r in 1..NUM_RANGE_BINS {
-                let v = map.power_db[d][r];
+            for (r, &v) in row.iter().enumerate().skip(1) {
                 sum_db += v as f64;
                 count += 1;
                 if v > peak_db {
@@ -207,10 +206,10 @@ impl SensingInferenceEngine for OrtInferenceEngine {
 
     fn infer(&mut self, map: &DelayDopplerMap) -> Option<RawDetection> {
         // Normalize dB power map into [0, 1] inside pre-allocated flat buffer.
-        for d in 0..NUM_DOPPLER_BINS {
+        for (d, row) in map.power_db.iter().enumerate() {
             let row_offset = d * NUM_RANGE_BINS;
-            for r in 0..NUM_RANGE_BINS {
-                let norm = ((map.power_db[d][r] + 120.0) / 120.0).clamp(0.0, 1.0);
+            for (r, &val) in row.iter().enumerate() {
+                let norm = ((val + 120.0) / 120.0).clamp(0.0, 1.0);
                 self.input_buf[row_offset + r] = norm;
             }
         }
@@ -239,8 +238,8 @@ impl SensingInferenceEngine for OrtInferenceEngine {
         }
         let mut best_cls = 0usize;
         let mut best_prob = 0.0f32;
-        for i in 0..4 {
-            let p = exps[i] / sum.max(1e-6);
+        for (i, &e) in exps.iter().enumerate() {
+            let p = e / sum.max(1e-6);
             if p > best_prob {
                 best_prob = p;
                 best_cls = i;
@@ -283,10 +282,8 @@ mod tests {
     fn cfar_detects_uav_peak_above_noise_floor() {
         let mut map = DelayDopplerMap::default();
         // Noise floor at -80 dB.
-        for d in 0..NUM_DOPPLER_BINS {
-            for r in 0..NUM_RANGE_BINS {
-                map.power_db[d][r] = -80.0;
-            }
+        for row in &mut map.power_db {
+            row.fill(-80.0);
         }
         // Inject strong target at range bin 20 (7.5 m) and Doppler offset +12 (~10 m/s -> Vehicle).
         let half_d = NUM_DOPPLER_BINS / 2;

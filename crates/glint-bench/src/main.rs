@@ -217,7 +217,12 @@ fn load_trace_file(path: &Path) -> std::io::Result<TraceDataset> {
             for sym in 0..num_syms {
                 r.read_exact(&mut tap_bytes)?;
                 let mut taps = [Complex32::default(); NUM_RANGE_BINS];
-                for (i, chunk) in tap_bytes.chunks_exact(size_of::<Complex32>()).enumerate() {
+                for (i, chunk) in tap_bytes
+                    .as_chunks::<{ size_of::<Complex32>() }>()
+                    .0
+                    .iter()
+                    .enumerate()
+                {
                     taps[i] = read_pod::<Complex32>(chunk).unwrap();
                 }
                 syms.push(CirEcho {
@@ -439,11 +444,11 @@ fn run_glintsdf_bench(
     let num_cpis = dataset.echoes.len();
     let payload = [0xABu8; 64];
 
-    for cpi in 0..num_cpis {
+    for (cpi, cpi_echoes) in dataset.echoes.iter().enumerate() {
         for sym in 0..NUM_DOPPLER_BINS {
-            for cell in 0..num_cells {
-                let src_cell = cell % dataset.echoes[cpi].len();
-                let echo = &dataset.echoes[cpi][src_cell][sym];
+            for (cell, splitter) in splitters.iter_mut().enumerate() {
+                let src_cell = cell % cpi_echoes.len();
+                let echo = &cpi_echoes[src_cell][sym];
 
                 for k in 0..comm_per_sensing {
                     let cf = RadioFrame::new_comm(
@@ -452,7 +457,7 @@ fn run_glintsdf_bench(
                         now_ns(),
                         &payload,
                     );
-                    splitters[cell].ingest(cf);
+                    splitter.ingest(cf);
                     comm_sent += 1;
                 }
 
@@ -465,7 +470,7 @@ fn run_glintsdf_bench(
                     echo.bandwidth_mhz,
                     echo.taps,
                 );
-                splitters[cell].ingest(sf);
+                splitter.ingest(sf);
                 sensing_sent += 1;
             }
             if pace_us > 0 {
@@ -575,8 +580,10 @@ fn run_mutex_baseline(
                         if per_cell_cpi[cid].len() == NUM_DOPPLER_BINS {
                             let mut planner = FftPlanner::<f32>::new();
                             let fft = planner.plan_fft_forward(NUM_DOPPLER_BINS);
-                            let mut map = DelayDopplerMap::default();
-                            map.cell_id = cid as u16;
+                            let mut map = DelayDopplerMap {
+                                cell_id: cid as u16,
+                                ..DelayDopplerMap::default()
+                            };
                             let half = NUM_DOPPLER_BINS / 2;
 
                             for r in 0..NUM_RANGE_BINS {
@@ -638,11 +645,11 @@ fn run_mutex_baseline(
     let mut sensing_sent = 0u64;
     let payload = [0xABu8; 64];
 
-    for cpi in 0..dataset.echoes.len() {
+    for (cpi, cpi_echoes) in dataset.echoes.iter().enumerate() {
         for sym in 0..NUM_DOPPLER_BINS {
             for cell in 0..num_cells {
-                let src_cell = cell % dataset.echoes[cpi].len();
-                let echo = &dataset.echoes[cpi][src_cell][sym];
+                let src_cell = cell % cpi_echoes.len();
+                let echo = &cpi_echoes[src_cell][sym];
                 {
                     let mut guard = queue.lock().unwrap();
                     for k in 0..comm_per_sensing {
@@ -917,19 +924,19 @@ fn run_stability_stress_test(
     while start.elapsed().as_secs() < duration_secs {
         let src_cpi = cpi_counter % num_src_cpis;
         for sym in 0..NUM_DOPPLER_BINS {
-            for cell in 0..num_cells {
+            for (cell, splitter) in splitters.iter_mut().enumerate() {
                 let src_cell = cell % dataset.echoes[src_cpi].len();
                 let echo = &dataset.echoes[src_cpi][src_cell][sym];
                 let seq = (cpi_counter * NUM_DOPPLER_BINS + sym) as u32;
                 for k in 0..comm_per_sensing {
-                    splitters[cell].ingest(RadioFrame::new_comm(
+                    splitter.ingest(RadioFrame::new_comm(
                         cell as u16,
                         seq.wrapping_add(k as u32),
                         now_ns(),
                         &payload,
                     ));
                 }
-                splitters[cell].ingest(RadioFrame::new_sensing(
+                splitter.ingest(RadioFrame::new_sensing(
                     cell as u16,
                     seq,
                     sym as u16,
