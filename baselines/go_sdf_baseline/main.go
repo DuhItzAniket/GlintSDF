@@ -362,17 +362,198 @@ func maxInt(a, b int) int {
 	return b
 }
 
+type stabilitySample struct {
+	System         string  `json:"system"`
+	ElapsedS       int     `json:"elapsed_s"`
+	RssMb          float64 `json:"rss_mb"`
+	AlertsInWindow int     `json:"alerts_in_window"`
+	P50Us          float64 `json:"p50_us"`
+	P99Us          float64 `json:"p99_us"`
+	CumulativeGCs  uint32  `json:"gc_cycles"`
+}
+
+func currentRssMb() float64 {
+	raw, err := os.ReadFile("/proc/self/statm")
+	if err != nil {
+		return 0
+	}
+	parts := strings.Fields(string(raw))
+	if len(parts) < 2 {
+		return 0
+	}
+	pages, err := strconv.ParseUint(parts[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return (float64(pages) * 4096.0) / (1024.0 * 1024.0)
+}
+
+func runGoStress(echoes [][][][]complex64, numCells, durationSecs, commPerSensing, paceUs int) []stabilitySample {
+	var memBefore runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&memBefore)
+
+	hann := make([]float32, numDopplerBins)
+	for i := range hann {
+		hann[i] = float32(0.5 * (1.0 - math.Cos(2.0*math.Pi*float64(i)/float64(numDopplerBins-1))))
+	}
+
+	ch := make(chan radioFrame, 4096)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var winE2e []int64
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		cpiBufs := make([][][]complex64, numCells)
+		for f := range ch {
+			if f.Kind != 1 {
+				continue
+			}
+			cid := int(f.CellID) % numCells
+			cpiBufs[cid] = append(cpiBufs[cid], f.Taps)
+			if len(cpiBufs[cid]) == numDopplerBins {
+				rdPower := make([][]float32, numDopplerBins)
+				for d := 0; d < numDopplerBins; d++ {
+					rdPower[d] = make([]float32, numRangeBins)
+				}
+				half := numDopplerBins / 2
+				for r := 0; r < numRangeBins; r++ {
+					var mean complex64
+					for d := 0; d < numDopplerBins; d++ {
+						mean += cpiBufs[cid][d][r]
+					}
+					mean /= complex(float32(numDopplerBins), 0)
+					col := make([]complex64, numDopplerBins)
+					for d := 0; d < numDopplerBins; d++ {
+						col[d] = (cpiBufs[cid][d][r] - mean) * complex(hann[d], 0)
+					}
+					fftRadix2(col)
+					for d := 0; d < numDopplerBins; d++ {
+						mag := cmplx.Abs(complex128(col[d])) / float64(numDopplerBins)
+						p := mag * mag
+						if p < 1e-12 {
+							p = 1e-12
+						}
+						rdPower[(d+half)%numDopplerBins][r] = float32(10.0 * math.Log10(p))
+					}
+				}
+				cpiBufs[cid] = cpiBufs[cid][:0]
+
+				var sumDb float64
+				count := 0
+				peakDb := float32(-1e9)
+				for d := 0; d < numDopplerBins; d++ {
+					if d == half {
+						continue
+					}
+					for r := 1; r < numRangeBins; r++ {
+						v := rdPower[d][r]
+						sumDb += float64(v)
+						count++
+						if v > peakDb {
+							peakDb = v
+						}
+					}
+				}
+				if peakDb-float32(sumDb/float64(count)) >= 12.0 {
+					lat := max64(1, time.Now().UnixNano()-f.IngressNs)
+					mu.Lock()
+					winE2e = append(winE2e, lat)
+					mu.Unlock()
+				}
+			}
+		}
+	}()
+
+	var samples []stabilitySample
+	start := time.Now()
+	nextSec := 1
+	cpi := 0
+	for int(time.Since(start).Seconds()) < durationSecs {
+		srcCpi := cpi % len(echoes)
+		for sym := 0; sym < numDopplerBins; sym++ {
+			for cell := 0; cell < numCells; cell++ {
+				srcCell := cell % len(echoes[srcCpi])
+				for k := 0; k < commPerSensing; k++ {
+					payload := make([]byte, 64)
+					ch <- radioFrame{
+						Kind:      0,
+						CellID:    uint16(cell),
+						FrameSeq:  uint32(cpi*numDopplerBins + sym + k),
+						IngressNs: time.Now().UnixNano(),
+						Payload:   payload,
+					}
+				}
+				tapsCopy := make([]complex64, numRangeBins)
+				copy(tapsCopy, echoes[srcCpi][srcCell][sym])
+				ch <- radioFrame{
+					Kind:      1,
+					CellID:    uint16(cell),
+					FrameSeq:  uint32(cpi*numDopplerBins + sym),
+					IngressNs: time.Now().UnixNano(),
+					Taps:      tapsCopy,
+				}
+			}
+			if paceUs > 0 {
+				time.Sleep(time.Duration(paceUs) * time.Microsecond)
+			}
+		}
+		cpi++
+		elapsed := int(time.Since(start).Seconds())
+		if elapsed >= nextSec {
+			mu.Lock()
+			batch := make([]int64, len(winE2e))
+			copy(batch, winE2e)
+			winE2e = winE2e[:0]
+			mu.Unlock()
+			var ms runtime.MemStats
+			runtime.ReadMemStats(&ms)
+			st := computeStats(batch)
+			samples = append(samples, stabilitySample{
+				System:         "GoSDF (Goroutines+GC)",
+				ElapsedS:       nextSec,
+				RssMb:          currentRssMb(),
+				AlertsInWindow: len(batch),
+				P50Us:          st.P50Us,
+				P99Us:          st.P99Us,
+				CumulativeGCs:  ms.NumGC - memBefore.NumGC,
+			})
+			nextSec = elapsed + 1
+		}
+	}
+	close(ch)
+	wg.Wait()
+	return samples
+}
+
 func main() {
 	cellsFlag := flag.String("cells", "1,2,4", "Comma-separated cell counts")
-	traceFlag := flag.String("trace", "sionna_rt_gen/traces/munich_isac_4cell.bin", "Path to binary GLINTSDF trace")
+	traceFlag := flag.String("trace", "sionna_rt_gen/traces/munich_sionna_4cell.bin", "Path to binary GLINTSDF trace")
 	commFlag := flag.Int("comm-per-sensing", 4, "Comm frames per sensing echo")
+	paceFlag := flag.Int("pace-us", 30, "Per-symbol pacing in microseconds")
+	stressSecs := flag.Int("stress-secs", 0, "Sustained stability stress test seconds")
+	stressCells := flag.Int("stress-cells", 4, "Cells for stress test")
 	jsonOut := flag.String("json-out", "/tmp/go_baseline_results.json", "Output JSON report")
+	stressJsonOut := flag.String("stress-json-out", "/tmp/go_stability.json", "Output stability JSON report")
 	flag.Parse()
 
 	_, echoes, labels, err := loadTrace(*traceFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to load trace: %v\n", err)
 		os.Exit(1)
+	}
+
+	if *stressSecs > 0 {
+		samples := runGoStress(echoes, *stressCells, *stressSecs, *commFlag, *paceFlag)
+		raw, _ := json.MarshalIndent(samples, "", "  ")
+		if err := os.WriteFile(*stressJsonOut, raw, 0644); err != nil {
+			fmt.Fprintf(os.Stderr, "failed to write stress JSON: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Saved Go stability stress series (%ds) to %s\n", len(samples), *stressJsonOut)
+		return
 	}
 
 	fmt.Printf("%-26s %5s %6s %9s %9s %9s %8s %6s %6s\n",

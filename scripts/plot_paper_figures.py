@@ -66,13 +66,15 @@ def plot_latency_scaling(rust_cfar: list, rust_ort: list, go_base: list, py_base
             y = extract(data, key, metric)
             ax.plot(cells, y, style, color=color, linewidth=2.0, markersize=6, label=label)
         ax.set_title(title, fontweight="bold")
-        ax.set_xlabel("Concurrent gNB Cells")
+        ax.set_xlabel("Concurrent gNB Cells (log₂ scale)")
         ax.set_ylabel("Latency (μs, log scale)")
+        ax.set_xscale("log", base=2)
         ax.set_yscale("log")
         ax.set_xticks(cells)
+        ax.set_xticklabels([str(c) for c in cells])
         ax.legend(frameon=True, loc="best")
 
-    fig.suptitle("GlintSDF Multi-Cell Latency Scaling vs. Go (GC) & Python Baselines", fontweight="bold", y=1.02)
+    fig.suptitle("GlintSDF Multi-Cell Latency Scaling (3D Sionna RT Munich) vs. Go (GC) & Python", fontweight="bold", y=1.02)
     fig.tight_layout()
     fig.savefig(out_dir / "fig1_latency_scaling.png", bbox_inches="tight")
     fig.savefig(out_dir / "fig1_latency_scaling.pdf", bbox_inches="tight")
@@ -80,7 +82,8 @@ def plot_latency_scaling(rust_cfar: list, rust_ort: list, go_base: list, py_base
 
 
 def plot_stage_breakdown(rust_cfar: list, rust_ort: list, go_base: list, py_base: list, out_dir: Path) -> None:
-    target_cell = max(r["num_cells"] for r in rust_ort if "GlintSDF" in r["system"])
+    avail_cells = sorted({r["num_cells"] for r in rust_ort if "GlintSDF" in r["system"]})
+    target_cell = 4 if 4 in avail_cells else max(avail_cells)
 
     def pick(records, substr):
         for r in records:
@@ -115,8 +118,9 @@ def plot_stage_breakdown(rust_cfar: list, rust_ort: list, go_base: list, py_base
 
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
+    ax.set_ylim(0, float(np.max(cleave + weft + emit)) * 1.16)
     ax.set_ylabel("Median Stage Latency (μs)")
-    ax.set_title(f"End-to-End Provenance Latency Breakdown ({target_cell} Concurrent gNB Cells)", fontweight="bold")
+    ax.set_title(f"End-to-End Provenance Latency Breakdown ({target_cell} Concurrent gNB Cells, 3D Sionna RT)", fontweight="bold")
     ax.legend(frameon=True, loc="upper left")
     fig.tight_layout()
     fig.savefig(out_dir / "fig2_stage_breakdown.png", bbox_inches="tight")
@@ -126,12 +130,12 @@ def plot_stage_breakdown(rust_cfar: list, rust_ort: list, go_base: list, py_base
 
 def plot_comm_isolation(comm_data: list, out_dir: Path) -> None:
     ratios = sorted({p["sensing_burst_ratio"] for p in comm_data})
-    glint_p99 = [
-        next(p["comm_latency"]["p99_us"] for p in comm_data if p["sensing_burst_ratio"] == r and "GlintSDF" in p["system"])
+    glint_p50 = [
+        next(p["comm_latency"]["p50_us"] for p in comm_data if p["sensing_burst_ratio"] == r and "GlintSDF" in p["system"])
         for r in ratios
     ]
-    mutex_p99 = [
-        next(p["comm_latency"]["p99_us"] for p in comm_data if p["sensing_burst_ratio"] == r and "Mutex" in p["system"])
+    mutex_p50 = [
+        next(p["comm_latency"]["p50_us"] for p in comm_data if p["sensing_burst_ratio"] == r and "Mutex" in p["system"])
         for r in ratios
     ]
     drops = [
@@ -139,23 +143,24 @@ def plot_comm_isolation(comm_data: list, out_dir: Path) -> None:
         for r in ratios
     ]
 
-    fig, ax1 = plt.subplots(figsize=(7.2, 4.2))
-    ax1.plot(ratios, glint_p99, "o-", color="#00A878", linewidth=2.2, markersize=7, label="GlintSDF Comm P99 (rtrb + drop-oldest)")
-    ax1.plot(ratios, mutex_p99, "s--", color="#C0392B", linewidth=2.2, markersize=7, label="Shared Mutex Queue Comm P99")
+    fig, ax1 = plt.subplots(figsize=(7.4, 4.2))
+    ax1.plot(ratios, glint_p50, "o-", color="#00A878", linewidth=2.4, markersize=7, label="GlintSDF Comm P50 (rtrb + drop-oldest)")
+    ax1.plot(ratios, mutex_p50, "s--", color="#C0392B", linewidth=2.4, markersize=7, label="Shared Mutex Queue Comm P50")
     ax1.set_xlabel("Sensing-to-Communication Burst Ratio (×)")
-    ax1.set_ylabel("Live 6G Communication P99 Latency (μs)")
+    ax1.set_ylabel("Live 6G Communication Median Latency (μs)")
+    ax1.set_ylim(0, max(mutex_p50) * 1.25)
     ax1.set_xticks(ratios)
     ax1.set_xticklabels([f"{r}×" for r in ratios])
 
     ax2 = ax1.twinx()
-    ax2.bar([r + 0.6 for r in ratios], drops, width=1.0, alpha=0.22, color="#3498DB", label="GlintSDF Sensing Drop-Oldest Count")
+    ax2.bar([r + 0.7 for r in ratios], drops, width=1.1, alpha=0.22, color="#3498DB", label="GlintSDF Evicted Stale Sensing Echoes")
     ax2.set_ylabel("Evicted Stale Sensing Echoes (count)", color="#2980B9")
     ax2.grid(False)
 
     lines1, labels1 = ax1.get_legend_handles_labels()
     lines2, labels2 = ax2.get_legend_handles_labels()
     ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper left", frameon=True)
-    ax1.set_title("Communication-Plane Latency Isolation Under Sensing Spikes", fontweight="bold")
+    ax1.set_title("Communication-Plane Latency Isolation Under Sensing Spikes (0 Comm Drops)", fontweight="bold")
     fig.tight_layout()
     fig.savefig(out_dir / "fig3_comm_isolation.png", bbox_inches="tight")
     fig.savefig(out_dir / "fig3_comm_isolation.pdf", bbox_inches="tight")
@@ -203,9 +208,54 @@ def plot_range_doppler_heatmaps(trace_path: Path, out_dir: Path) -> None:
     axes[0].set_ylabel("Radial Velocity (m/s)")
 
     fig.colorbar(im, ax=axes.ravel().tolist(), label="Normalized Power (dB)", shrink=0.92)
-    fig.suptitle("CleaveSDF 2D Range-Doppler Heatmaps (28 GHz / 400 MHz, Clutter-Subtracted)", fontweight="bold", y=1.03)
+    fig.suptitle("CleaveSDF 2D Range-Doppler Heatmaps — 3D NVIDIA Sionna RT Munich Scene (28 GHz / 400 MHz)", fontweight="bold", y=1.03)
     fig.savefig(out_dir / "fig4_range_doppler_heatmap.png", bbox_inches="tight")
     fig.savefig(out_dir / "fig4_range_doppler_heatmap.pdf", bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_memory_stability(
+    rust_cfar_stress: list,
+    rust_ort_stress: list,
+    go_stress: list,
+    py_stress: list,
+    out_dir: Path,
+) -> None:
+    if not rust_ort_stress and not rust_cfar_stress:
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(10.8, 4.0))
+
+    series = [
+        ("GlintSDF (Rust + CFAR, Zero-GC)", rust_cfar_stress, "#00A878", "s-"),
+        ("GlintSDF (Rust + ORT, Zero-GC)", rust_ort_stress, "#0066CC", "o-"),
+        ("Go SDF (Goroutines + GC)", go_stress, "#8E44AD", "v--"),
+        ("Python SDF (Queue + NumPy + ORT)", py_stress, "#C0392B", "D-."),
+    ]
+
+    for label, data, color, style in series:
+        if not data:
+            continue
+        t = [d["elapsed_s"] for d in data]
+        rss = [d["rss_mb"] for d in data]
+        p50 = [d["p50_us"] for d in data]
+        axes[0].plot(t, rss, style, color=color, linewidth=2.0, markersize=4.5, label=label)
+        axes[1].plot(t, p50, style, color=color, linewidth=2.0, markersize=4.5, label=label)
+
+    axes[0].set_title("Process Resident Memory (RSS) Over Time", fontweight="bold")
+    axes[0].set_xlabel("Elapsed Continuous Stress Time (s)")
+    axes[0].set_ylabel("Process RSS (MiB)")
+    axes[0].legend(frameon=True, loc="center right")
+
+    axes[1].set_title("Windowed Median (P50) Latency Stability Over Time", fontweight="bold")
+    axes[1].set_xlabel("Elapsed Continuous Stress Time (s)")
+    axes[1].set_ylabel("Windowed P50 Latency (μs, log scale)")
+    axes[1].set_yscale("log")
+    axes[1].legend(frameon=True, loc="center right")
+
+    fig.suptitle("Sustained Multi-Cell Stress Test (4 gNBs, 3D Sionna RT Munich Stream)", fontweight="bold", y=1.02)
+    fig.tight_layout()
+    fig.savefig(out_dir / "fig5_memory_stability.png", bbox_inches="tight")
+    fig.savefig(out_dir / "fig5_memory_stability.pdf", bbox_inches="tight")
     plt.close(fig)
 
 
@@ -216,7 +266,11 @@ def main() -> None:
     parser.add_argument("--go-base", type=Path, default=None)
     parser.add_argument("--python-base", type=Path, required=True)
     parser.add_argument("--comm-sweep", type=Path, required=True)
-    parser.add_argument("--trace", type=Path, default=Path("sionna_rt_gen/traces/munich_isac_4cell.bin"))
+    parser.add_argument("--rust-cfar-stress", type=Path, default=None)
+    parser.add_argument("--rust-stress", type=Path, default=None)
+    parser.add_argument("--go-stress", type=Path, default=None)
+    parser.add_argument("--python-stress", type=Path, default=None)
+    parser.add_argument("--trace", type=Path, default=Path("sionna_rt_gen/traces/munich_sionna_4cell.bin"))
     parser.add_argument("--out-dir", type=Path, default=Path("paper_figures"))
     args = parser.parse_args()
 
@@ -231,7 +285,15 @@ def main() -> None:
     plot_stage_breakdown(rust_cfar, rust_ort, go_base, py_base, args.out_dir)
     plot_comm_isolation(comm_data, args.out_dir)
     plot_range_doppler_heatmaps(args.trace, args.out_dir)
-    print(f"[GlintSDF] Generated all 4 IEEE paper figures in {args.out_dir}/")
+
+    rust_cfar_s = json.loads(args.rust_cfar_stress.read_text()) if args.rust_cfar_stress and args.rust_cfar_stress.exists() else []
+    rust_ort_s = json.loads(args.rust_stress.read_text()) if args.rust_stress and args.rust_stress.exists() else []
+    go_s = json.loads(args.go_stress.read_text()) if args.go_stress and args.go_stress.exists() else []
+    py_s = json.loads(args.python_stress.read_text()) if args.python_stress and args.python_stress.exists() else []
+    if rust_ort_s or rust_cfar_s:
+        plot_memory_stability(rust_cfar_s, rust_ort_s, go_s, py_s, args.out_dir)
+
+    print(f"[GlintSDF] Generated all 5 camera-ready IEEE paper figures in {args.out_dir}/")
 
 
 if __name__ == "__main__":

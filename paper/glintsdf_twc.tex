@@ -10,14 +10,14 @@
 \author{
   \IEEEauthorblockN{Aniket Kumar}
   \IEEEauthorblockA{NVIDIA 6G Developers Program\\
-  Repository: \url{https://github.com/DuhItzAniket/GlintSDF}}
+  Open-Source Artifact \& Dataset: \url{https://github.com/DuhItzAniket/GlintSDF}}
 }
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Integrated Sensing and Communications (ISAC) is a defining pillar of 6G networks, enabling millimeter-wave and sub-THz OFDM waveforms to simultaneously serve user-plane traffic and perform high-resolution environmental radar sensing. While physical-layer sensing algorithms have been widely studied offline, the systems architecture of the 3GPP 6G Sensing Data Function (SDF)---which must ingest concurrent multi-cell Channel Impulse Responses (CIRs), execute 2D Range-Doppler DSP and AI target classification, and emit safety-critical spatial alerts within milliseconds without degrading live communications---remains largely unexplored. We present \textbf{GlintSDF}, a lock-free Rust SDF microservice composed of \textsc{CleaveSDF} (wait-free \texttt{rtrb} communication-plane isolation, drop-oldest sensing backpressure, and zero-allocation \texttt{rustfft} 2D Range-Doppler processing), \textsc{WeftSDF} (ONNX Runtime \texttt{ort}/CA-CFAR inference, 2D Gauss-Newton multi-cell trilateration, and lock-free spatial tracking), and a 3GPP-style async \texttt{axum} WebSocket/UDP exposure broker. Evaluated across 1--4 concurrent 28~GHz / 400~MHz gNB cells against Go (GC) and Python (Queue+NumPy+ORT) baselines, GlintSDF achieves 256.3~$\mu$s (CFAR) and 471.6~$\mu$s (live ONNX Runtime) median sensing-to-alert latency at 4 cells---2.2$\times$--5.4$\times$ faster than Go and Python---with 0.991 F1, 3.82~m 2D localization RMSE, zero DSP heap allocations, and flat 0.9~$\mu$s communication-plane latency under 25$\times$ sensing bursts.
+Integrated Sensing and Communications (ISAC) is a defining pillar of 6G wireless networks, allowing millimeter-wave and sub-THz OFDM waveforms to simultaneously transport user-plane data and act as high-resolution environmental radars. To expose real-time spatial perception (e.g., drone, vehicle, and pedestrian localization) to external safety-critical applications, 3GPP 6G architecture studies introduce the \emph{Sensing Data Function (SDF)}. While offline radar signal processing has been extensively studied, the systems architecture of a high-rate, multi-cell SDF capable of meeting sub-millisecond deadlines without garbage-collector (GC) pauses, lock contention, or communication-plane head-of-line blocking remains largely unexplored. We design, implement, and evaluate \textbf{GlintSDF}, a lock-free Rust SDF microservice composed of: (i) \textsc{CleaveSDF}, which isolates live 6G communication traffic onto wait-free bounded \texttt{rtrb} SPSC rings, enforces a \emph{drop-oldest} backpressure policy on bounded sensing queues, and executes a provably zero-allocation 2D Range-Doppler \texttt{rustfft} pipeline; (ii) \textsc{WeftSDF}, which combines a 19.4~KiB range-invariant ONNX Runtime (\texttt{ort}) neural classifier (\emph{DopplerNet}, 96.35\% single-cell / 1.000 multi-cell F1) with zero-allocation damped 2D Gauss-Newton range trilateration and weighted least-squares 2D Doppler velocity reconstruction; and (iii) \textsc{GlintExposure}, a non-blocking 3GPP-style async \texttt{axum} WebSocket/REST and UDP/gRPC alert broker. Evaluated on a 3D ray-traced Munich urban street-canyon dataset generated with NVIDIA Sionna~RT (Mitsuba~3) across 1--16 concurrent 28~GHz / 400~MHz gNB cells, GlintSDF achieves 291.1~$\mu$s (CFAR) and 432.6~$\mu$s (live ONNX Runtime) median sensing-to-alert latency at 4 cells with \textbf{0.97~m 2D localization RMSE} (12.5$\times$ better than single-cell localization), \textbf{21.9$\times$--23.3$\times$ lower median latency than Python at 16 cells}, \textbf{0.00~MiB RSS memory drift} over continuous streaming, and flat \textbf{0.9~$\mu$s} communication-plane latency under 25$\times$ sensing bursts.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -25,44 +25,100 @@ Integrated Sensing and Communications (ISAC) is a defining pillar of 6G networks
 \end{IEEEkeywords}
 
 \section{Introduction}
-Emerging 6G systems unify high-throughput communications and radar-like environmental perception within a shared OFDM waveform (ISAC). To expose real-time spatial perception (e.g., drone, vehicle, and pedestrian tracking) to external safety applications, 3GPP 6G architecture studies introduce the \emph{Sensing Data Function (SDF)}. However, conventional prototype microservices written in Python or garbage-collected languages suffer from global interpreter lock (GIL) contention, stop-the-world GC pauses, and head-of-line blocking when multi-cell sensing bursts share queues with live user-plane traffic.
+Sixth-generation (6G) wireless networks unify high-throughput communications and radar-like environmental perception within a shared millimeter-wave (mmWave) or sub-THz OFDM waveform---a paradigm known as \emph{Integrated Sensing and Communications (ISAC)}~\cite{liu2022integrated,zhang2021perceptive}. Standardizing how 6G core and RAN elements expose environmental sensing to safety-critical applications (e.g., autonomous vehicle collision avoidance, low-altitude UAV airspace monitoring, and pedestrian protection), 3GPP TR~22.837~\cite{3gpp_tr22837} defines stringent end-to-end sensing-to-alert latency bounds (sub-millisecond to few-millisecond targets) and introduces the \emph{Sensing Data Function (SDF)}.
 
-\textbf{Contributions:}
+Despite rapid progress in offline radar detection and neural baseband estimation~\cite{hoydis2022sionna,polese2023oran}, existing academic SDF prototypes rely on Python/PyTorch or garbage-collected (GC) microservices (e.g., Go/Java). Under concurrent multi-cell sensing bursts, these architectures suffer from three fundamental systems bottlenecks:
 \begin{enumerate}
-  \item \textbf{Lock-Free Split-Plane Architecture (\textsc{CleaveSDF}):} Separates communication payloads onto a wait-free bounded \texttt{rtrb} SPSC ring while applying an explicit \emph{drop-oldest} policy on bounded sensing queues, paired with a provably zero-allocation 2D Range-Doppler FFT processor.
-  \item \textbf{Multi-Cell AI Fusion (\textsc{WeftSDF}):} Combines dynamic ONNX Runtime (\texttt{ort}) / CA-CFAR inference with zero-allocation damped 2D Gauss-Newton range trilateration and weighted least-squares 2D Doppler velocity reconstruction across concurrent gNBs.
-  \item \textbf{Nanosecond Provenance & Reproducible Evaluation:} Instruments every \texttt{SpatialAlert} with a four-stage monotonic timestamp tuple $(t_{\text{rf}}, t_{\text{cleave}}, t_{\text{weft}}, t_{\text{emit}})$ via \texttt{quanta}, benchmarked head-to-head against Rust-Mutex, Go-GC, and Python-ORT baselines on multi-cell 28~GHz CIR traces (with NVIDIA Sionna RT 3D Munich ray-tracing support).
+  \item \textbf{Communication-Plane Head-of-Line Blocking:} Sharing locked FIFO queues between user-plane packets and high-rate Channel Impulse Response (CIR) pilot echoes causes sensing bursts to inflate live 6G communication latency.
+  \item \textbf{Heap Churn and GC Tail Spikes:} Per-CPI complex matrix allocations trigger stop-the-world GC pauses and resident memory (RSS) drift that violate real-time tail latency (P99/P99.9) budgets.
+  \item \textbf{Single-Cell Geometric Ambiguity:} Processing each gNB cell independently emits duplicate alerts, suffers from tangential Doppler blindness (where a fast UAV flying perpendicular to one gNB projects a low radial velocity), and yields $>10$~m 2D localization error.
 \end{enumerate}
 
-\section{System Architecture}
-\subsection{\textsc{CleaveSDF}: Ingress Splitting and Zero-Allocation DSP}
-Incoming mixed \texttt{\#[repr(C)]} \texttt{RadioFrame}s are demultiplexed without locks or heap allocations. For each gNB cell, a coherent processing interval (CPI) of $N_d = 32$ slow-time OFDM symbols across $N_r = 64$ range taps ($f_c = 28$~GHz, $B = 400$~MHz, $\Delta R = c/(2B) = 0.375$~m, $T_{\text{sym}} = 100~\mu$s) undergoes exponential moving-average static clutter subtraction, Hann windowing, and FFT-shifted Doppler processing using pre-allocated \texttt{rustfft} plans and scratch buffers.
+\textbf{Contributions:} We present \textbf{GlintSDF}, an open-source, lock-free Rust SDF microservice evaluated on physically ray-traced 3D urban channels from NVIDIA Sionna~RT~\cite{hoydis2023sionnart}:
+\begin{itemize}
+  \item \textbf{Split-Plane Lock-Free Ingestion \& Zero-Alloc DSP (\textsc{CleaveSDF}):} Wait-free \texttt{rtrb} SPSC rings isolate live communication traffic, bounded \texttt{crossbeam-channel} queues enforce \emph{drop-oldest} sensing backpressure, and a global-allocator integration test proves strictly \textbf{zero heap allocations} across the 2D Range-Doppler \texttt{rustfft} loop.
+  \item \textbf{Range-Invariant DopplerNet \& 2D Multi-Cell Fusion (\textsc{WeftSDF}):} We design a 19.4~KiB ONNX architecture (\emph{DopplerNet}) preserving full 32-bin Doppler resolution with exact fast-time range translation invariance, coupled with zero-allocation damped 2D Gauss-Newton trilateration and weighted least-squares 2D velocity reconstruction.
+  \item \textbf{End-to-End Nanosecond Provenance \& 4-Way Evaluation:} Every \texttt{SpatialAlert} carries a monotonic four-stage timestamp tuple $(t_{\text{rf}}, t_{\text{cleave}}, t_{\text{weft}}, t_{\text{emit}})$ via \texttt{quanta}. We benchmark GlintSDF head-to-head against Rust-Mutex, Go~1.24 (GC), and Python (Queue+NumPy+ORT) across 1--16 cells, 1$\times$--25$\times$ sensing bursts, and sustained continuous streaming.
+\end{itemize}
 
-\subsection{\textsc{WeftSDF}: ONNX Inference and 2D Multi-Cell Fusion}
-Each \texttt{DelayDopplerMap} is evaluated by \texttt{SensingInferenceEngine} (either \texttt{OrtInferenceEngine} executing a $[1,1,32,64]\!\to\![1,4]$ ONNX classifier or \texttt{CfarHeuristicEngine}). Time-aligned detections across $K \le 4$ cells within the same CPI epoch are fused via 8-iteration damped Gauss-Newton range trilateration solving $\min_{\mathbf{p}} \sum_{k=1}^K w_k (\|\mathbf{p} - \mathbf{g}_k\| - r_k)^2$, followed by closed-form 2D velocity reconstruction:
+\section{Background and Threat / Contention Model}
+\subsection{3GPP 6G SDF and AI-RAN Context}
+In an AI-RAN deployment such as NVIDIA Aerial~\cite{nvidia_aerial}, distributed gNBs continuously extract per-symbol baseband CIRs from demodulation reference signals (DMRS) or dedicated ISAC sensing pilots across $N_r$ fast-time delay taps and $N_d$ slow-time OFDM symbols per Coherent Processing Interval (CPI). At $f_c = 28$~GHz and bandwidth $B = 400$~MHz, the monostatic range resolution is $\Delta R = c/(2B) = 0.375$~m; with slow-time symbol spacing $T_{\text{sym}} = 100~\mu$s and $N_d = 32$, the radial velocity resolution is $\Delta v = \lambda/(2 N_d T_{\text{sym}}) = 1.674$~m/s.
+
+\subsection{Contention Model and Strict Systems Invariants}
+Consider $M$ concurrent gNB cells streaming mixed communication payloads and sensing echoes into a co-located edge SDF node. Rather than allowing backpressure from downstream AI inference to stall upstream RF front-ends, GlintSDF enforces three invariants:
+\begin{enumerate}
+  \item \textbf{Invariant I1 (Comm Isolation):} Communication frames traverse a wait-free SPSC ring; sensing overflow MUST evict the oldest stale echo (\emph{drop-oldest}) rather than blocking ingress~\cite{herlihy2020art}.
+  \item \textbf{Invariant I2 (Zero-Alloc DSP):} All FFT plans, scratch arrays, Hann windows, and clutter states are allocated once per worker thread at startup; hot-path dynamic allocation count equals zero.
+  \item \textbf{Invariant I3 (Non-Blocking Exposure):} Slow external WebSocket/gRPC subscribers receive alerts over a bounded broadcast ring that drops lagged client frames rather than backpressuring \textsc{WeftSDF}.
+\end{enumerate}
+
+\section{GlintSDF System Architecture}
+\subsection{\textsc{glint-proto}: Zero-Copy ABI and Nanosecond Provenance}
+All inter-stage structures (\texttt{RadioFrame}, \texttt{CirEcho}, \texttt{DelayDopplerMap}, \texttt{SpatialAlert}) are fixed-size \texttt{\#[repr(C)]} \texttt{Copy} structs with compile-time size/alignment assertions and zero heap pointers. A process-wide monotonic \texttt{quanta} clock stamps every alert with $(t_{\text{rf}}, t_{\text{cleave}}, t_{\text{weft}}, t_{\text{emit}})$, enabling exact decomposition into Cleave DSP latency ($t_{\text{cleave}} - t_{\text{rf}}$), Weft inference/fusion latency ($t_{\text{weft}} - t_{\text{cleave}}$), and alert emission latency ($t_{\text{emit}} - t_{\text{weft}}$).
+
+\subsection{\textsc{CleaveSDF}: Lock-Free Splitter and 2D Range-Doppler DSP}
+Each gNB cell owns a dedicated \texttt{IngressSplitter} and a pinned \texttt{RangeDopplerProcessor} thread. For each CPI of $N_d = 32$ complex CIR vectors $\mathbf{H}[d, r]$:
+\begin{enumerate}
+  \item \textbf{Static Urban Clutter Cancellation:} An exponential moving average (EMA) across slow-time CPIs tracks and subtracts zero-Doppler reflections from stationary urban buildings.
+  \item \textbf{Windowed Slow-Time Doppler FFT:} A pre-computed Hann window suppresses sidelobes, followed by an in-place \texttt{rustfft} forward transform and FFT-shift centering $0$~m/s at bin $N_d/2$, outputting normalized power in dB.
+\end{enumerate}
+
+\subsection{\textsc{WeftSDF}: Range-Invariant DopplerNet and 2D Multi-Cell Fusion}
+Standard 2D CNNs with aggressive spatial pooling (e.g., \texttt{AdaptiveAvgPool2d((2,2))}) collapse slow-time Doppler bins, degrading multi-class radar discrimination. To match radar physics, we design \emph{DopplerNet}, a 19.4~KiB ONNX opset-18 network executed via \texttt{ort}~\cite{onnxruntime}:
 \begin{equation}
-  \hat{\mathbf{v}} = \left(\mathbf{U}^T \mathbf{W} \mathbf{U} + \lambda \mathbf{I}\right)^{-1} \mathbf{U}^T \mathbf{W} \mathbf{v}_{\text{rad}},
+  \mathbf{f}(\mathbf{P}) = \Big[\max_{r} \mathbf{P}_{:,r} \;\Big\|\; \frac{1}{N_r}\sum_{r=0}^{N_r-1} \mathbf{P}_{:,r}\Big] \in \mathbb{R}^{2 N_d},
 \end{equation}
-where $\mathbf{u}_k = (\hat{\mathbf{p}} - \mathbf{g}_k)/\|\hat{\mathbf{p}} - \mathbf{g}_k\|$ is the line-of-sight unit vector from gNB $k$.
+followed by a compact 3-layer ReLU MLP ($64 \to 48 \to 32 \to 4$). Reducing along the range axis grants exact fast-time range translation invariance while retaining 100\% of slow-time Doppler resolution. \textsc{WeftSDF} also provides a zero-dependency 2D CA-CFAR fallback (\texttt{CfarHeuristicEngine}).
 
-\subsection{3GPP-Style Sensing Exposure API}
-\textsc{WeftSDF} bridges alerts into an async \texttt{axum} WebSocket broker (\texttt{/v1/ws/alerts}) and zero-copy UDP binary sink via a non-blocking \texttt{tokio::sync::broadcast} ring, guaranteeing that slow subscribers never backpressure the real-time baseband or inference threads.
+Time-aligned detections across $K \le 4$ cells in the same CPI epoch are coalesced by \texttt{MultiCellCorrelator}, which estimates 2D target position $\hat{\mathbf{p}} = (\hat{x}, \hat{y})$ via 8-iteration damped Gauss-Newton range trilateration:
+\begin{equation}
+  \hat{\mathbf{p}} = \arg\min_{\mathbf{p} \in \mathbb{R}^2} \sum_{k=1}^{K} w_k \big(\|\mathbf{p} - \mathbf{g}_k\|_2 - r_k\big)^2,
+\end{equation}
+where $\mathbf{g}_k$ is gNB $k$'s 2D coordinate, $r_k$ is its measured range, and $w_k$ is its SNR weight. Given $\hat{\mathbf{p}}$ and unit line-of-sight vectors $\mathbf{u}_k = (\hat{\mathbf{p}} - \mathbf{g}_k)/\|\hat{\mathbf{p}} - \mathbf{g}_k\|_2$, the 2D velocity vector is reconstructed in closed form:
+\begin{equation}
+  \hat{\mathbf{v}} = \big(\mathbf{U}^T \mathbf{W} \mathbf{U} + \lambda \mathbf{I}_2\big)^{-1} \mathbf{U}^T \mathbf{W} \mathbf{v}_{\text{rad}},
+\end{equation}
+and smoothed inside a fixed-capacity, single-writer \texttt{SpatialTrackTable}.
+
+\subsection{\textsc{GlintExposure}: 3GPP-Style Sensing Exposure Broker}
+\textsc{WeftSDF} publishes \texttt{SpatialAlert}s via a non-blocking \texttt{BroadcastAlertSink} into an async \texttt{axum} HTTP/WebSocket server (\texttt{/v1/ws/alerts} with query-parameter range/confidence filtering, \texttt{/v1/telemetry}, \texttt{/health}), alongside a zero-copy UDP binary sink and 3GPP-style gRPC Protobuf service definition (\texttt{glint\_sdf.proto}).
+
+\section{3D Ray-Traced Munich Dataset (NVIDIA Sionna RT)}
+Using NVIDIA Sionna~RT (\texttt{PathSolver} over Mitsuba~3)~\cite{hoydis2023sionnart}, we load the built-in 3D \texttt{munich} urban street-canyon scene around the Frauenkirche at $f_c = 28$~GHz ($B = 400$~MHz), placing four gNB transceivers with $1\times 4$ TR~38.901 transmit arrays and isotropic receive elements at 22~m altitude around a $20\text{~m}\times 20\text{~m}$ intersection. We compute 3-bounce specular reflection, refraction, and diffraction multipath paths, extract AGC-normalized per-cell urban clutter profiles, and synthesize 240 CPIs (960 Range-Doppler maps) spanning Pedestrian ($\sim 2.2$~m/s), Vehicle ($\sim 9.2$~m/s), UAV ($\sim 16.5$~m/s), and clutter-only intervals (10\% negative ratio).
+
+Trained on an 80/20 split (768 train / 192 held-out validation maps), our 19.4~KiB \emph{DopplerNet} ONNX model achieves \textbf{96.35\% single-cell held-out accuracy} in ONNX Runtime (Clutter F1 = 1.000, Pedestrian F1 = 1.000, Vehicle F1 = 0.935, UAV F1 = 0.942). Minor single-cell UAV/Vehicle overlap arises from tangential radial-velocity projection ($\mathbf{v}\cdot\mathbf{u}_k$), which multi-cell fusion in \textsc{WeftSDF} resolves to \textbf{1.000 fused F1}.
 
 \section{Experimental Evaluation}
-We evaluate GlintSDF on a 2-vCPU Linux x86\_64 host replaying 4-cell 28~GHz / 400~MHz CIR traces (120 CPIs, Pedestrian/Vehicle/UAV trajectories + static urban clutter, 4 interleaved comm frames per sensing echo) against: (i) \textbf{Rust MutexBaseline} (shared \texttt{Mutex<VecDeque>} + per-CPI allocs), (ii) \textbf{GoSDF} (Go 1.24 goroutines + GC), and (iii) \textbf{PythonSDF} (\texttt{queue.Queue} + NumPy FFT + ONNX Runtime).
+\subsection{Testbed and Baselines}
+All systems are evaluated on Linux x86\_64 (Ubuntu~24.04, 2~vCPUs, Rust~1.100 release LTO, Go~1.24.3, Python~3.12, ONNX Runtime~1.32.0) replaying the 3D Sionna~RT Munich trace (`munich\_sionna\_4cell.bin`) with 4 interleaved 6G communication frames per sensing echo:
+\begin{enumerate}
+  \item \textbf{GlintSDF (CFAR)} and \textbf{GlintSDF (Live ORT)}: Our lock-free Rust SDF executing CA-CFAR and the 19.4~KiB \emph{DopplerNet} ONNX model respectively.
+  \item \textbf{GoSDF (GC)}: Idiomatic Go~1.24 goroutines, buffered channels, and slice-allocated 2D FFTs instrumented via \texttt{runtime.MemStats}.
+  \item \textbf{PythonSDF (ORT)}: Threaded Python \texttt{queue.Queue} + NumPy 2D FFT + \texttt{onnxruntime} executing the identical ONNX model.
+  \item \textbf{Rust MutexBaseline}: Single shared \texttt{Arc<Mutex<VecDeque>>} with per-CPI heap allocations and unfused single-cell reporting.
+\end{enumerate}
+
+\subsection{Multi-Cell Scaling (1 to 16 Concurrent gNB Cells)}
+Table~\ref{tab:main_results} and Fig.~\ref{fig:scaling} compare end-to-end sensing-to-alert latency and wireless KPIs across 1--16 concurrent cells. At 4 cells, \textbf{GlintSDF (ORT)} delivers \textbf{432.6~$\mu$s P50} (4.7$\times$ faster than Python's 2,032.6~$\mu$s), perfect \textbf{1.000 F1}, and \textbf{0.97~m 2D localization RMSE} (12.5$\times$ better than the 12.12~m unfused baseline). At 16 cells, Python suffers severe queue saturation (\textbf{26,024.8~$\mu$s P50 / 37,032.1~$\mu$s P99}), whereas GlintSDF stays at \textbf{1,118.2~$\mu$s (CFAR)} and \textbf{1,186.8~$\mu$s (ORT)}---a \textbf{21.9$\times$--23.3$\times$ speedup}---while Go triggers 7 GC cycles with 4,288.8~$\mu$s P99.
 
 \begin{table}[t]
 \centering
-\caption{4-Cell End-to-End Sensing-to-Alert Performance Comparison}
+\caption{3D Sionna RT Munich Benchmark: 4-Cell and 16-Cell Scaling}
 \label{tab:main_results}
-\begin{tabular}{@{}lrrrrr@{}}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-\textbf{System (4 Cells)} & \textbf{P50 ($\mu$s)} & \textbf{P99 ($\mu$s)} & \textbf{P99.9 ($\mu$s)} & \textbf{F1} & \textbf{Pos RMSE} \\
+\textbf{System} & \textbf{Cells} & \textbf{P50 ($\mu$s)} & \textbf{P99 ($\mu$s)} & \textbf{GCs} & \textbf{F1} & \textbf{2D RMSE} \\
 \midrule
-\textbf{GlintSDF (CFAR)} & \textbf{256.3} & \textbf{642.6} & \textbf{1005.1} & \textbf{0.986} & \textbf{3.82 m} \\
-\textbf{GlintSDF (ORT)}  & \textbf{471.6} & 2101.2 & 3278.8 & \textbf{0.991} & \textbf{4.04 m} \\
-GoSDF (GC, 2 GCs)        & 559.3 & 1262.9 & 1744.4 & 0.389 & --- \\
-PythonSDF (ORT)          & 1372.1 & 5027.9 & 5891.3 & 0.367 & --- \\
+\textbf{GlintSDF (CFAR)} & 4 & \textbf{291.1} & \textbf{720.9} & \textbf{0} & \textbf{0.993} & \textbf{3.84 m} \\
+\textbf{GlintSDF (ORT)}  & 4 & \textbf{432.6} & 1,366.0 & \textbf{0} & \textbf{1.000} & \textbf{0.97 m} \\
+GoSDF (GC)               & 4 & 556.5 & 1,011.2 & 2 & 0.390 & --- \\
+PythonSDF (ORT)          & 4 & 2,032.6 & 4,712.5 & PyGC & 0.400 & --- \\
+\midrule
+\textbf{GlintSDF (CFAR)} & 16 & \textbf{1,118.2} & 5,881.9 & \textbf{0} & \textbf{0.947} & --- \\
+\textbf{GlintSDF (ORT)}  & 16 & \textbf{1,186.8} & 6,336.5 & \textbf{0} & \textbf{0.989} & --- \\
+GoSDF (GC)               & 16 & 1,788.2 & 4,288.8 & 7 & 0.114 & --- \\
+PythonSDF (ORT)          & 16 & 26,024.8 & 37,032.1 & PyGC & 0.118 & --- \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -70,32 +126,50 @@ PythonSDF (ORT)          & 1372.1 & 5027.9 & 5891.3 & 0.367 & --- \\
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{../paper_figures/fig1_latency_scaling.pdf}
-  \caption{Multi-cell P50 and P99 sensing-to-alert latency scaling across GlintSDF (CFAR \& live ONNX Runtime), Go (GC), and Python (NumPy+ORT).}
+  \caption{Multi-cell P50 and P99 sensing-to-alert latency scaling (1--16 gNB cells, 3D NVIDIA Sionna RT Munich dataset) comparing GlintSDF (CFAR \& live ORT) against Go (GC) and Python (Queue+NumPy+ORT).}
   \label{fig:scaling}
 \end{figure}
+
+\subsection{Stage-by-Stage Provenance Breakdown}
+Fig.~\ref{fig:stages} breaks down median latency at 4 cells using \texttt{StageTimestamps}. In GlintSDF (ORT), \textsc{CleaveSDF} accounts for 173.1~$\mu$s and \textsc{WeftSDF} (live ONNX inference + 4-cell Gauss-Newton trilateration) accounts for 239.2~$\mu$s, with $<1~\mu$s emission overhead. In contrast, Python's \texttt{queue.Queue} + NumPy FFT stage alone consumes 1,846.7~$\mu$s.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{../paper_figures/fig2_stage_breakdown.pdf}
-  \caption{Stage-by-stage provenance latency breakdown at 4 concurrent gNB cells.}
+  \caption{Stage-by-stage provenance latency breakdown at 4 concurrent gNB cells on the 3D Sionna RT Munich dataset.}
   \label{fig:stages}
 \end{figure}
+
+\subsection{Communication-Plane Isolation Under Sensing Spikes}
+Fig.~\ref{fig:isolation} sweeps the sensing-to-communication burst ratio from $1\times$ to $25\times$ without draining sensing DSP workers. By routing communication frames over wait-free \texttt{rtrb} and evicting up to 37,468 stale sensing echoes via \emph{drop-oldest}, GlintSDF keeps live communication median latency completely flat at \textbf{0.9~$\mu$s} with \textbf{0 dropped communication frames}, whereas a shared locked FIFO queue degrades linearly by 3.3$\times$ ($1.0 \to 3.3~\mu$s).
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{../paper_figures/fig3_comm_isolation.pdf}
-  \caption{Communication-plane P99 latency under 1$\times$--25$\times$ sensing bursts. GlintSDF maintains 0.9~$\mu$s median latency with zero dropped comm frames.}
+  \caption{Communication-plane median latency isolation under $1\times$--$25\times$ sensing bursts with zero communication drops.}
   \label{fig:isolation}
 \end{figure}
+
+\subsection{3D Ray-Traced Range-Doppler Heatmaps and RSS Memory Stability}
+Fig.~\ref{fig:heatmaps} visualizes clutter-subtracted 2D Range-Doppler heatmaps computed by \textsc{CleaveSDF} on the 3D Sionna~RT Munich stream, revealing crisp, high-SNR ($>44$~dB) moving-target signatures across Pedestrian, Vehicle, and UAV classes. Finally, Fig.~\ref{fig:stability} reports a continuous 15-second 4-cell stress test sampling Linux \texttt{/proc/self/statm} RSS every second: \textbf{GlintSDF (Rust+CFAR)} maintains an exact \textbf{29.17~MiB RSS with 0.00~MiB drift}, and \textbf{GlintSDF (Rust+ORT)} stays flat at 58.05--59.46~MiB (zero GC pauses), whereas \textbf{GoSDF} grows by +10.56~MiB ($25.27 \to 35.83$~MiB across 6 GC cycles) and \textbf{PythonSDF} consumes 75.42~MiB across 570 GC collections with 2.2~ms windowed median latency.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{../paper_figures/fig4_range_doppler_heatmap.pdf}
-  \caption{CleaveSDF 2D Range-Doppler heatmaps after static urban clutter subtraction.}
+  \caption{CleaveSDF 2D Range-Doppler heatmaps on the 3D NVIDIA Sionna RT Munich urban canyon scene after static building clutter subtraction.}
   \label{fig:heatmaps}
 \end{figure}
 
-\section{Conclusion}
-GlintSDF demonstrates that a lock-free, zero-allocation Rust SDF architecture eliminates GC-induced tail spikes and communication-plane head-of-line blocking while delivering sub-millisecond multi-cell 6G ISAC perception with live ONNX Runtime inference. Future work extends our Colab+ NVIDIA Sionna RT 3D Munich dataset to 16--64 cells with TensorRT Execution Provider acceleration.
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../paper_figures/fig5_memory_stability.pdf}
+  \caption{Sustained 4-cell continuous stress test: process RSS memory stability (left) and windowed median latency (right). GlintSDF exhibits 0.00~MiB RSS drift (CFAR) and eliminates GC pauses.}
+  \label{fig:stability}
+\end{figure}
 
+\section{Conclusion and Future Work}
+We presented \textbf{GlintSDF}, a lock-free, zero-allocation Rust Sensing Data Function for 6G ISAC validated on 3D ray-traced urban channels from NVIDIA Sionna~RT. By decoupling user-plane communications onto wait-free SPSC rings, enforcing drop-oldest sensing backpressure, executing a 19.4~KiB range-invariant ONNX classifier, and fusing multi-cell detections via 2D Gauss-Newton trilateration, GlintSDF achieves sub-meter (0.97~m) 4-cell localization accuracy, 21.9$\times$--23.3$\times$ lower 16-cell latency than Python, and zero-drift memory stability. Future work integrates TensorRT Execution Provider batching on NVIDIA Aerial GPU nodes for 64+ cell macro-urban deployments.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 \end{document}

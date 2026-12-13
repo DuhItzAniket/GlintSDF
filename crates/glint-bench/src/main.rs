@@ -69,6 +69,18 @@ struct Args {
     #[arg(long, default_value_t = false)]
     comm_spike_sweep: bool,
 
+    /// Pacing interval per slow-time OFDM symbol in microseconds (0 = max rate).
+    #[arg(long, default_value_t = 30)]
+    pace_us: u64,
+
+    /// Run sustained multi-cell RSS & P99 stability stress test for N seconds (0 = disabled).
+    #[arg(long, default_value_t = 0)]
+    stress_secs: u64,
+
+    /// Number of cells for the sustained stability stress test.
+    #[arg(long, default_value_t = 4)]
+    stress_cells: usize,
+
     /// Optional path to write JSON benchmark report for paper figure plotting.
     #[arg(long)]
     json_out: Option<PathBuf>,
@@ -76,6 +88,31 @@ struct Args {
     /// Optional path to write JSON communication-isolation sweep report.
     #[arg(long)]
     comm_json_out: Option<PathBuf>,
+
+    /// Optional path to write JSON sustained stability time-series report.
+    #[arg(long)]
+    stress_json_out: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct StabilitySample {
+    system: String,
+    elapsed_s: u64,
+    rss_mb: f64,
+    alerts_in_window: u64,
+    p50_us: f64,
+    p99_us: f64,
+}
+
+/// Reads current process resident set size (RSS) in MiB from Linux `/proc/self/statm`.
+fn current_rss_mb() -> f64 {
+    if let Ok(s) = std::fs::read_to_string("/proc/self/statm") {
+        if let Some(rss_pages) = s.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()) {
+            // Standard 4 KiB pages on Linux x86_64
+            return (rss_pages as f64 * 4096.0) / (1024.0 * 1024.0);
+        }
+    }
+    0.0
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -335,6 +372,7 @@ fn run_glintsdf_bench(
     dataset: &TraceDataset,
     num_cells: usize,
     comm_per_sensing: usize,
+    pace_us: u64,
     onnx_model: Option<&Path>,
     pin_cores: bool,
 ) -> BenchmarkResult {
@@ -430,7 +468,9 @@ fn run_glintsdf_bench(
                 splitters[cell].ingest(sf);
                 sensing_sent += 1;
             }
-            thread::sleep(Duration::from_micros(30));
+            if pace_us > 0 {
+                thread::sleep(Duration::from_micros(pace_us));
+            }
         }
     }
 
@@ -505,6 +545,7 @@ fn run_mutex_baseline(
     dataset: &TraceDataset,
     num_cells: usize,
     comm_per_sensing: usize,
+    pace_us: u64,
 ) -> BenchmarkResult {
     let queue: Arc<Mutex<VecDeque<RadioFrame>>> =
         Arc::new(Mutex::new(VecDeque::with_capacity(1024)));
@@ -625,7 +666,9 @@ fn run_mutex_baseline(
                     sensing_sent += 1;
                 }
             }
-            thread::sleep(Duration::from_micros(30));
+            if pace_us > 0 {
+                thread::sleep(Duration::from_micros(pace_us));
+            }
         }
     }
 
@@ -795,6 +838,141 @@ fn run_comm_isolation_sweep() -> Vec<CommIsolationPoint> {
     results
 }
 
+/// Sustained continuous multi-cell stress test sampling process RSS (MiB) and
+/// windowed P50/P99 latency every 1 second to prove flat memory and zero GC pauses.
+fn run_stability_stress_test(
+    dataset: &TraceDataset,
+    num_cells: usize,
+    duration_secs: u64,
+    comm_per_sensing: usize,
+    pace_us: u64,
+    onnx_model: Option<&Path>,
+    pin_cores: bool,
+) -> Vec<StabilitySample> {
+    let dsp_cfg = DspConfig {
+        carrier_freq_ghz: dataset.header.carrier_freq_ghz,
+        bandwidth_mhz: dataset.header.bandwidth_mhz,
+        symbol_duration_us: dataset.header.symbol_duration_us,
+        clutter_ema_alpha: 0.25,
+        input_is_delay_domain: true,
+    };
+    let cleave_cfg = CleaveConfig {
+        num_cells,
+        comm_ring_capacity: 2048,
+        sensing_queue_capacity: 512,
+        output_map_capacity: 256,
+        dsp: dsp_cfg,
+        pin_cores,
+    };
+    let (cleave, mut cell_handles) = CleavePipeline::spawn(cleave_cfg);
+    let (alert_tx, alert_rx) = bounded::<SpatialAlert>(4096);
+
+    let mut weft_cfg = WeftConfig::for_cells(num_cells);
+    if pin_cores {
+        weft_cfg.pin_core_idx = Some(num_cells);
+    }
+    let infer_engine = build_inference_engine(onnx_model);
+    let sys_name = if infer_engine.backend_name().contains("ort") {
+        "GlintSDF (Rust+ORT)".to_string()
+    } else {
+        "GlintSDF (Rust+CFAR)".to_string()
+    };
+    let weft = WeftEngine::spawn(
+        weft_cfg,
+        cleave.map_rx.clone(),
+        infer_engine,
+        Box::new(ChannelAlertSink::new(alert_tx)),
+    );
+
+    let stop_comm = Arc::new(AtomicBool::new(false));
+    let mut comm_drainers = Vec::with_capacity(num_cells);
+    let mut splitters = Vec::with_capacity(num_cells);
+
+    for h in cell_handles.drain(..) {
+        let mut comm_rx = h.comm_rx;
+        let stop = Arc::clone(&stop_comm);
+        comm_drainers.push(thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                let mut drained = false;
+                while comm_rx.pop().is_ok() {
+                    drained = true;
+                }
+                if !drained {
+                    thread::sleep(Duration::from_micros(50));
+                }
+            }
+            while comm_rx.pop().is_ok() {}
+        }));
+        splitters.push(h.splitter);
+    }
+
+    let start = std::time::Instant::now();
+    let mut next_sample_sec = 1u64;
+    let mut window_hist = Histogram::<u64>::new_with_bounds(1, 60_000_000_000, 3).unwrap();
+    let mut samples = Vec::new();
+    let payload = [0xABu8; 64];
+    let mut cpi_counter = 0usize;
+    let num_src_cpis = dataset.echoes.len();
+
+    while start.elapsed().as_secs() < duration_secs {
+        let src_cpi = cpi_counter % num_src_cpis;
+        for sym in 0..NUM_DOPPLER_BINS {
+            for cell in 0..num_cells {
+                let src_cell = cell % dataset.echoes[src_cpi].len();
+                let echo = &dataset.echoes[src_cpi][src_cell][sym];
+                let seq = (cpi_counter * NUM_DOPPLER_BINS + sym) as u32;
+                for k in 0..comm_per_sensing {
+                    splitters[cell].ingest(RadioFrame::new_comm(
+                        cell as u16,
+                        seq.wrapping_add(k as u32),
+                        now_ns(),
+                        &payload,
+                    ));
+                }
+                splitters[cell].ingest(RadioFrame::new_sensing(
+                    cell as u16,
+                    seq,
+                    sym as u16,
+                    now_ns(),
+                    echo.carrier_freq_ghz,
+                    echo.bandwidth_mhz,
+                    echo.taps,
+                ));
+            }
+            while let Ok(a) = alert_rx.try_recv() {
+                let _ = window_hist.record(a.timestamps.e2e_latency_ns().max(1));
+            }
+            if pace_us > 0 {
+                thread::sleep(Duration::from_micros(pace_us));
+            }
+        }
+        cpi_counter += 1;
+
+        let elapsed = start.elapsed().as_secs();
+        if elapsed >= next_sample_sec {
+            let stats = LatencyStatsUs::from_hist(&window_hist);
+            samples.push(StabilitySample {
+                system: sys_name.clone(),
+                elapsed_s: next_sample_sec,
+                rss_mb: current_rss_mb(),
+                alerts_in_window: window_hist.len(),
+                p50_us: stats.p50_us,
+                p99_us: stats.p99_us,
+            });
+            window_hist.reset();
+            next_sample_sec = elapsed + 1;
+        }
+    }
+
+    stop_comm.store(true, Ordering::Relaxed);
+    for d in comm_drainers {
+        let _ = d.join();
+    }
+    cleave.shutdown();
+    weft.shutdown();
+    samples
+}
+
 fn main() {
     init_clock();
     let args = Args::parse();
@@ -814,74 +992,77 @@ fn main() {
 
     let mut all_results = Vec::new();
 
-    println!(
-        "{:<28} {:>5} {:>6} {:>9} {:>9} {:>9} {:>8} {:>8} {:>6} {:>8}",
-        "System",
-        "Cells",
-        "Alerts",
-        "E2E P50",
-        "E2E P99",
-        "E2E P99.9",
-        "Cleave50",
-        "Weft50",
-        "F1",
-        "PosRMSE"
-    );
-    println!("{}", "-".repeat(108));
-
-    for &cells in &cell_counts {
-        let synth;
-        let ds = match &external_trace {
-            Some(t) => t,
-            None => {
-                synth = synthesize_dataset(cells, args.cpis);
-                &synth
-            }
-        };
-
-        let r_glint = run_glintsdf_bench(
-            ds,
-            cells,
-            args.comm_per_sensing,
-            args.onnx_model.as_deref(),
-            args.pin_cores,
-        );
+    if !cell_counts.is_empty() && args.stress_secs == 0 {
         println!(
-            "{:<28} {:>5} {:>6} {:>7.1}us {:>7.1}us {:>7.1}us {:>6.1}us {:>6.1}us {:>6.3} {:>6.2}m",
-            r_glint.system,
-            r_glint.num_cells,
-            r_glint.alerts_emitted,
-            r_glint.e2e.p50_us,
-            r_glint.e2e.p99_us,
-            r_glint.e2e.p999_us,
-            r_glint.stage_cleave.p50_us,
-            r_glint.stage_weft.p50_us,
-            r_glint.f1,
-            r_glint.pos_rmse_m
+            "{:<28} {:>5} {:>6} {:>9} {:>9} {:>9} {:>8} {:>8} {:>6} {:>8}",
+            "System",
+            "Cells",
+            "Alerts",
+            "E2E P50",
+            "E2E P99",
+            "E2E P99.9",
+            "Cleave50",
+            "Weft50",
+            "F1",
+            "PosRMSE"
         );
-        all_results.push(r_glint);
+        println!("{}", "-".repeat(108));
 
-        let r_base = run_mutex_baseline(ds, cells, args.comm_per_sensing);
-        println!(
-            "{:<28} {:>5} {:>6} {:>7.1}us {:>7.1}us {:>7.1}us {:>6.1}us {:>6.1}us {:>6.3} {:>6.2}m",
-            r_base.system,
-            r_base.num_cells,
-            r_base.alerts_emitted,
-            r_base.e2e.p50_us,
-            r_base.e2e.p99_us,
-            r_base.e2e.p999_us,
-            r_base.stage_cleave.p50_us,
-            r_base.stage_weft.p50_us,
-            r_base.f1,
-            r_base.pos_rmse_m
-        );
-        all_results.push(r_base);
-    }
+        for &cells in &cell_counts {
+            let synth;
+            let ds = match &external_trace {
+                Some(t) => t,
+                None => {
+                    synth = synthesize_dataset(cells, args.cpis);
+                    &synth
+                }
+            };
 
-    if let Some(json_path) = args.json_out {
-        let json = serde_json::to_string_pretty(&all_results).unwrap();
-        std::fs::write(&json_path, json).expect("failed to write JSON benchmark report");
-        println!("\nSaved JSON benchmark report to {}", json_path.display());
+            let r_glint = run_glintsdf_bench(
+                ds,
+                cells,
+                args.comm_per_sensing,
+                args.pace_us,
+                args.onnx_model.as_deref(),
+                args.pin_cores,
+            );
+            println!(
+                "{:<28} {:>5} {:>6} {:>7.1}us {:>7.1}us {:>7.1}us {:>6.1}us {:>6.1}us {:>6.3} {:>6.2}m",
+                r_glint.system,
+                r_glint.num_cells,
+                r_glint.alerts_emitted,
+                r_glint.e2e.p50_us,
+                r_glint.e2e.p99_us,
+                r_glint.e2e.p999_us,
+                r_glint.stage_cleave.p50_us,
+                r_glint.stage_weft.p50_us,
+                r_glint.f1,
+                r_glint.pos_rmse_m
+            );
+            all_results.push(r_glint);
+
+            let r_base = run_mutex_baseline(ds, cells, args.comm_per_sensing, args.pace_us);
+            println!(
+                "{:<28} {:>5} {:>6} {:>7.1}us {:>7.1}us {:>7.1}us {:>6.1}us {:>6.1}us {:>6.3} {:>6.2}m",
+                r_base.system,
+                r_base.num_cells,
+                r_base.alerts_emitted,
+                r_base.e2e.p50_us,
+                r_base.e2e.p99_us,
+                r_base.e2e.p999_us,
+                r_base.stage_cleave.p50_us,
+                r_base.stage_weft.p50_us,
+                r_base.f1,
+                r_base.pos_rmse_m
+            );
+            all_results.push(r_base);
+        }
+
+        if let Some(json_path) = args.json_out {
+            let json = serde_json::to_string_pretty(&all_results).unwrap();
+            std::fs::write(&json_path, json).expect("failed to write JSON benchmark report");
+            println!("\nSaved JSON benchmark report to {}", json_path.display());
+        }
     }
 
     if args.comm_spike_sweep {
@@ -907,6 +1088,41 @@ fn main() {
             let json = serde_json::to_string_pretty(&sweep).unwrap();
             std::fs::write(&comm_path, json).expect("failed to write comm sweep JSON");
             println!("Saved comm isolation sweep to {}", comm_path.display());
+        }
+    }
+
+    if args.stress_secs > 0 {
+        let synth;
+        let ds = match &external_trace {
+            Some(t) => t,
+            None => {
+                synth = synthesize_dataset(args.stress_cells, args.cpis);
+                &synth
+            }
+        };
+        println!(
+            "\n=== Sustained Stability Stress Test ({}s, {} cells) ===",
+            args.stress_secs, args.stress_cells
+        );
+        let samples = run_stability_stress_test(
+            ds,
+            args.stress_cells,
+            args.stress_secs,
+            args.comm_per_sensing,
+            args.pace_us,
+            args.onnx_model.as_deref(),
+            args.pin_cores,
+        );
+        for s in &samples {
+            println!(
+                "  t={:>2}s | RSS={:>6.2} MiB | alerts={:>4} | P50={:>6.1}us | P99={:>7.1}us",
+                s.elapsed_s, s.rss_mb, s.alerts_in_window, s.p50_us, s.p99_us
+            );
+        }
+        if let Some(stress_path) = args.stress_json_out {
+            let json = serde_json::to_string_pretty(&samples).unwrap();
+            std::fs::write(&stress_path, json).expect("failed to write stress JSON");
+            println!("Saved stability stress series to {}", stress_path.display());
         }
     }
 }
