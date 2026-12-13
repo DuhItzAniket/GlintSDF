@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 540" width="1280" height="540">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090C0E"/>
+      <stop offset="100%" stop-color="#0F151A"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#182228" stroke-width="1"/>
+    </pattern>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#76B900"/>
+    </marker>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#00D4FF"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FF9F1C"/>
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#A855F7"/>
+    </marker>
+  </defs>
+
+  <!-- Background & Grid -->
+  <rect width="1280" height="540" rx="12" fill="url(#bgGrad)"/>
+  <rect width="1280" height="540" rx="12" fill="url(#grid)" opacity="0.65"/>
+  <rect x="0" y="0" width="1280" height="4" rx="2" fill="#76B900"/>
+  <rect x="1" y="1" width="1278" height="538" rx="12" fill="none" stroke="#22303A" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" fill="#76B900" font-family="DejaVu Sans Mono, monospace" font-size="13" font-weight="bold">GLINTSDF LOCK-FREE PIPELINE ARCHITECTURE</text>
+  <text x="36" y="64" fill="#FFFFFF" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="bold">Split-Plane 6G ISAC Ingestion, Zero-Alloc 2D FFT, Live ONNX Fusion &amp; Non-Blocking Exposure</text>
+
+  <!-- Stage 0: Multi-Cell RF Input -->
+  <rect x="34" y="128" width="188" height="196" rx="8" fill="#10181D" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
+  <rect x="34" y="128" width="188" height="28" rx="8" fill="#18242C"/>
+  <text x="128" y="147" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="bold">MULTI-CELL RF INGRESS</text>
+  <text x="128" y="182" text-anchor="middle" fill="#E6EDF3" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="bold">1 - 16+ gNB Cells</text>
+  <text x="128" y="204" text-anchor="middle" fill="#9FB0BD" font-family="DejaVu Sans Mono, monospace" font-size="11">28 GHz / 400 MHz FR2</text>
+  <text x="128" y="224" text-anchor="middle" fill="#9FB0BD" font-family="DejaVu Sans Mono, monospace" font-size="11">Sionna RT 3D Munich</text>
+  <line x1="52" y1="244" x2="204" y2="244" stroke="#263642" stroke-width="1"/>
+  <text x="128" y="266" text-anchor="middle" fill="#00D4FF" font-family="DejaVu Sans Mono, monospace" font-size="11">RadioFrame #[repr(C)]</text>
+  <text x="128" y="286" text-anchor="middle" fill="#B6C4CE" font-family="DejaVu Sans, sans-serif" font-size="11">Comm PDUs + 64-Tap CIRs</text>
+  <text x="128" y="308" text-anchor="middle" fill="#76B900" font-family="DejaVu Sans Mono, monospace" font-size="10.5">t_rf_ingress_ns (quanta)</text>
+
+  <!-- Arrow RF -> CleaveSDF -->
+  <line x1="222" y1="226" x2="264" y2="226" stroke="#76B900" stroke-width="2.2" marker-end="url(#arrowGreen)"/>
+
+  <!-- Stage 1: CleaveSDF Container -->
+  <rect x="268" y="96" width="332" height="332" rx="10" fill="#0D1519" stroke="#76B900" stroke-width="2"/>
+  <rect x="268" y="96" width="332" height="32" rx="10" fill="#152412"/>
+  <text x="284" y="117" fill="#76B900" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="bold">1. CLEAVESDF (crates/cleave-sdf)</text>
+
+  <!-- Splitter Box -->
+  <rect x="286" y="144" width="296" height="82" rx="6" fill="#121D24" stroke="#00D4FF" stroke-width="1.5"/>
+  <text x="434" y="166" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="bold">Lock-Free IngressSplitter</text>
+  <text x="434" y="187" text-anchor="middle" fill="#00D4FF" font-family="DejaVu Sans Mono, monospace" font-size="11">Comm -> Wait-Free rtrb SPSC (0.9 us)</text>
+  <text x="434" y="207" text-anchor="middle" fill="#FF9F1C" font-family="DejaVu Sans Mono, monospace" font-size="11">CIRs -> Bounded Queue (Drop-Oldest)</text>
+
+  <!-- Comm Bypass Output Box -->
+  <rect x="286" y="346" width="296" height="64" rx="6" fill="#0E2027" stroke="#00D4FF" stroke-dasharray="5,3" stroke-width="1.5"/>
+  <text x="434" y="370" text-anchor="middle" fill="#00D4FF" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="bold">Live 6G User-Plane Comm Path</text>
+  <text x="434" y="392" text-anchor="middle" fill="#B8D4E0" font-family="DejaVu Sans Mono, monospace" font-size="10.5">0 Comm Drops under 25x Sensing Spikes</text>
+
+  <!-- DSP Worker Box -->
+  <rect x="286" y="246" width="296" height="84" rx="6" fill="#132116" stroke="#76B900" stroke-width="1.5"/>
+  <text x="434" y="268" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="bold">RangeDopplerProcessor (1 Thread / Cell)</text>
+  <text x="434" y="289" text-anchor="middle" fill="#B6E16A" font-family="DejaVu Sans Mono, monospace" font-size="11">EMA Clutter Notch + Hann + 2D rustfft</text>
+  <text x="434" y="310" text-anchor="middle" fill="#76B900" font-family="DejaVu Sans Mono, monospace" font-size="10.5">0 Heap Allocs · t_cleave_done_ns</text>
+
+  <!-- Internal Cleave Arrows -->
+  <line x1="434" y1="226" x2="434" y2="243" stroke="#76B900" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <path d="M 304 226 L 304 343" fill="none" stroke="#00D4FF" stroke-width="1.8" marker-end="url(#arrowCyan)"/>
+
+  <!-- Arrow Cleave -> Weft -->
+  <line x1="600" y1="288" x2="652" y2="288" stroke="#76B900" stroke-width="2.2" marker-end="url(#arrowGreen)"/>
+  <text x="626" y="276" text-anchor="middle" fill="#B6C4CE" font-family="DejaVu Sans Mono, monospace" font-size="9.5">32x64</text>
+  <text x="626" y="305" text-anchor="middle" fill="#B6C4CE" font-family="DejaVu Sans Mono, monospace" font-size="9.5">RD Map</text>
+
+  <!-- Stage 2: WeftSDF Container -->
+  <rect x="656" y="96" width="328" height="332" rx="10" fill="#0D1519" stroke="#FF9F1C" stroke-width="2"/>
+  <rect x="656" y="96" width="328" height="32" rx="10" fill="#271D0E"/>
+  <text x="672" y="117" fill="#FF9F1C" font-family="DejaVu Sans Mono, monospace" font-size="12.5" font-weight="bold">2. WEFTSDF (crates/weft-sdf)</text>
+
+  <!-- Inference Box -->
+  <rect x="674" y="144" width="292" height="84" rx="6" fill="#1A1713" stroke="#FF9F1C" stroke-width="1.5"/>
+  <text x="820" y="166" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="bold">SensingInferenceEngine Trait</text>
+  <text x="820" y="187" text-anchor="middle" fill="#FFD08A" font-family="DejaVu Sans Mono, monospace" font-size="11">OrtInferenceEngine: 19.4 KiB DopplerNet</text>
+  <text x="820" y="207" text-anchor="middle" fill="#9FB0BD" font-family="DejaVu Sans Mono, monospace" font-size="10.5">or CfarHeuristicEngine (96.35% Val Acc)</text>
+
+  <!-- Fusion Box -->
+  <rect x="674" y="244" width="292" height="84" rx="6" fill="#171426" stroke="#A855F7" stroke-width="1.5"/>
+  <text x="820" y="266" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="bold">MultiCellCorrelator</text>
+  <text x="820" y="287" text-anchor="middle" fill="#D8B4FE" font-family="DejaVu Sans Mono, monospace" font-size="11">8-Iter 2D Gauss-Newton Trilateration</text>
+  <text x="820" y="307" text-anchor="middle" fill="#76B900" font-family="DejaVu Sans Mono, monospace" font-size="10.5">0.97 m 2D RMSE · 1.000 Fused F1</text>
+
+  <!-- Tracker Box -->
+  <rect x="674" y="344" width="292" height="66" rx="6" fill="#121D24" stroke="#76B900" stroke-width="1.5"/>
+  <text x="820" y="366" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="bold">Lock-Free SpatialTrackTable</text>
+  <text x="820" y="388" text-anchor="middle" fill="#B6E16A" font-family="DejaVu Sans Mono, monospace" font-size="10.5">64 Fixed Slots · t_weft_infer_done_ns</text>
+
+  <line x1="820" y1="228" x2="820" y2="241" stroke="#FF9F1C" stroke-width="2" marker-end="url(#arrowAmber)"/>
+  <line x1="820" y1="328" x2="820" y2="341" stroke="#A855F7" stroke-width="2" marker-end="url(#arrowPurple)"/>
+
+  <!-- Arrows Weft -> Exposure -->
+  <line x1="984" y1="204" x2="1028" y2="204" stroke="#00D4FF" stroke-width="2.2" marker-end="url(#arrowCyan)"/>
+  <line x1="984" y1="340" x2="1028" y2="340" stroke="#76B900" stroke-width="2.2" marker-end="url(#arrowGreen)"/>
+
+  <!-- Stage 3: Exposure -->
+  <rect x="1032" y="96" width="216" height="332" rx="10" fill="#0D1519" stroke="#00D4FF" stroke-width="2"/>
+  <rect x="1032" y="96" width="216" height="32" rx="10" fill="#0F242D"/>
+  <text x="1046" y="117" fill="#00D4FF" font-family="DejaVu Sans Mono, monospace" font-size="12" font-weight="bold">3. GLINT-EXPOSURE</text>
+
+  <rect x="1048" y="148" width="184" height="114" rx="6" fill="#102029" stroke="#00D4FF" stroke-width="1.5"/>
+  <text x="1140" y="172" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="bold">axum Async Broker</text>
+  <text x="1140" y="194" text-anchor="middle" fill="#00D4FF" font-family="DejaVu Sans Mono, monospace" font-size="10.5">WS /v1/ws/alerts</text>
+  <text x="1140" y="214" text-anchor="middle" fill="#B8D4E0" font-family="DejaVu Sans Mono, monospace" font-size="10.5">GET /v1/telemetry</text>
+  <text x="1140" y="234" text-anchor="middle" fill="#9FB0BD" font-family="DejaVu Sans Mono, monospace" font-size="10">Non-Blocking Broadcast</text>
+
+  <rect x="1048" y="284" width="184" height="122" rx="6" fill="#132116" stroke="#76B900" stroke-width="1.5"/>
+  <text x="1140" y="308" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="bold">Binary &amp; gRPC Sinks</text>
+  <text x="1140" y="330" text-anchor="middle" fill="#B6E16A" font-family="DejaVu Sans Mono, monospace" font-size="10.5">UdpAlertSink (#[repr(C)])</text>
+  <text x="1140" y="350" text-anchor="middle" fill="#B6E16A" font-family="DejaVu Sans Mono, monospace" font-size="10.5">glint_sdf.proto (3GPP)</text>
+  <text x="1140" y="374" text-anchor="middle" fill="#76B900" font-family="DejaVu Sans Mono, monospace" font-size="10">t_alert_emit_ns</text>
+  <text x="1140" y="393" text-anchor="middle" fill="#E6EDF3" font-family="DejaVu Sans Mono, monospace" font-size="10">SpatialAlert Output</text>
+
+  <!-- Bottom Provenance / TESSERON Bar -->
+  <rect x="34" y="454" width="1214" height="60" rx="8" fill="#10181D" stroke="#243540" stroke-width="1.5"/>
+  <text x="56" y="479" fill="#76B900" font-family="DejaVu Sans Mono, monospace" font-size="11.5" font-weight="bold">END-TO-END NANOSECOND PROVENANCE (glint-proto)</text>
+  <text x="56" y="500" fill="#D5DFE6" font-family="DejaVu Sans Mono, monospace" font-size="11">t_rf_ingress_ns  ->  t_cleave_done_ns (161-173 us)  ->  t_weft_infer_done_ns (118-239 us)  ->  t_alert_emit_ns (&lt; 1 us)   |   0 GC Pauses · 0.00 MiB RSS Drift</text>
+</svg>

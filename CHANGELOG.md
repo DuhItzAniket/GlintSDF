@@ -4,6 +4,14 @@ All notable changes to **GlintSDF** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] — 2026-12-13
+### Added
+- Custom NVIDIA-palette hero banner (`assets/glintsdf_banner.png`) and precision vector SVG pipeline schematic (`assets/glintsdf_architecture.svg`).
+- Full **TESSERON v1.0.0** unified 6G AI-RAN stack integration section detailing `GlintSDF → Kovara` lineage alongside `BorrowPHY` (`Kymara`), `Ferricage` (`Apsidal`), and `PithRoute` (`Oktara`).
+### Changed
+- Removed venue/conference-specific labels from `README.md` to keep the repository venue-neutral.
+- Aligned repository topics (`tesseron`, `ai-ran`, `nvidia-aerial`, `nvidia-sionna`, `mmwave`, `zero-allocation`) and homepage link across the 6G Rust ecosystem.
+
 ## [0.2.1] — 2026-12-13
 ### Changed
 - Aligned Cargo workspace crate versions (`0.2.1`) and `CITATION.cff` with GitHub release tags.
