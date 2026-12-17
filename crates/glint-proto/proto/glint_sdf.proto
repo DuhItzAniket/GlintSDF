@@ -37,7 +37,10 @@ message SpatialAlertMsg {
   float vel_x_mps = 9;
   float vel_y_mps = 10;
   float speed_mps = 11;
-  StageTimestampsMsg timestamps = 12;
+  float aoa_deg = 12;
+  float pos_std_m = 13;
+  bool track_confirmed = 14;
+  StageTimestampsMsg timestamps = 15;
 }
 
 message AlertSubscription {
@@ -55,4 +58,5 @@ message TelemetryResponse {
   uint64 sensing_echoes_forwarded = 3;
   uint64 sensing_dropped_oldest = 4;
   uint64 alerts_emitted = 5;
+  uint64 malformed_frames_rejected = 6;
 }

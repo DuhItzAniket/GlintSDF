@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Python SDF Microservice Baseline (`queue.Queue` + NumPy 2D FFT + ONNX Runtime)
-for head-to-head comparison against GlintSDF in IEEE TWC / ACM CoNEXT evaluation.
+Python SDF Microservice Baseline (`queue.Queue` + NumPy 2D FFT + 2D CA-CFAR +
+16x16 Micro-Doppler ONNX Runtime) for head-to-head comparison against GlintSDF.
 
-Supports both multi-cell scaling (`--cells 1,2,4,8,16`) and sustained RSS +
-windowed P99 latency stability stress testing (`--stress-secs 15`).
+Supports `TRACE_VERSION = 2` (and `v1`) multi-cell scaling (`--cells 1,2,4,8`) and
+sustained RSS + windowed P99 latency stability stress testing (`--stress-secs 15`).
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import gc
 import json
-import os
 import queue
 import struct
 import threading
@@ -25,6 +24,7 @@ import onnxruntime as ort
 
 NUM_DOPPLER_BINS = 32
 NUM_RANGE_BINS = 64
+PATCH_SIZE = 16
 
 
 def current_rss_mb() -> float:
@@ -48,27 +48,42 @@ def percentile_stats_us(samples_ns: List[int]) -> dict:
     }
 
 
+def extract_patch(power_db: np.ndarray, peak_d: int, peak_r: int) -> np.ndarray:
+    half = PATCH_SIZE // 2
+    peak_db = float(power_db[peak_d % NUM_DOPPLER_BINS, min(max(peak_r, 0), NUM_RANGE_BINS - 1)])
+    floor_db = peak_db - 45.0
+    d_idx = (np.arange(PATCH_SIZE) - half + peak_d) % NUM_DOPPLER_BINS
+    r_idx = np.clip(np.arange(PATCH_SIZE) - half + peak_r, 0, NUM_RANGE_BINS - 1)
+    patch = power_db[np.ix_(d_idx, r_idx)]
+    return np.clip((patch - floor_db) / 45.0, 0.0, 1.0).astype(np.float32)
+
+
 def load_trace(path: Path):
     with open(path, "rb") as f:
-        magic, _ver, n_cells, n_cpis, n_r, n_d, fc, bw, tsym = struct.unpack("<8s5I3f", f.read(40))
+        magic, ver, n_cells, n_cpis, n_r, n_d, fc, bw, tsym = struct.unpack("<8s5I3f", f.read(40))
         assert magic == b"GLINTSDF"
         echoes = []
-        labels = []
         for _ in range(n_cpis):
-            cpi_idx, cls_id, px, py, vx, vy, r_o, v_r = struct.unpack("<IB3x6f", f.read(32))
-            labels.append((cpi_idx, cls_id, px, py, vx, vy, r_o, v_r))
+            if ver >= 2:
+                f.read(136)
+            else:
+                f.read(32)
             cpi_cells = []
             for _c in range(n_cells):
                 raw = np.frombuffer(f.read(n_d * n_r * 8), dtype="<f4").reshape(n_d, n_r, 2)
                 cpi_cells.append(raw[..., 0] + 1j * raw[..., 1])
             echoes.append(cpi_cells)
-    return n_cells, n_cpis, echoes, labels
+    return n_cells, n_cpis, echoes
 
 
-def run_python_sdf(trace_path: Path, onnx_path: Path, num_cells: int, comm_per_sensing: int, pace_us: int) -> dict:
-    _src_cells, n_cpis, echoes, labels = load_trace(trace_path)
+def run_python_sdf(
+    trace_path: Path, onnx_path: Path, num_cells: int, comm_per_sensing: int, pace_us: int
+) -> dict:
+    _src_cells, n_cpis, echoes = load_trace(trace_path)
     sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    in_name = sess.get_inputs()[0].name
     hann_d = np.hanning(NUM_DOPPLER_BINS)[:, None].astype(np.float32)
+    half_d = NUM_DOPPLER_BINS // 2
 
     q: queue.Queue = queue.Queue(maxsize=4096)
     done = threading.Event()
@@ -97,12 +112,21 @@ def run_python_sdf(trace_path: Path, onnx_path: Path, num_cells: int, comm_per_s
                     cpi_bufs[cid].clear()
                     mat = mat - mat.mean(axis=0, keepdims=True)
                     rd = np.fft.fftshift(np.fft.fft(mat * hann_d, axis=0) / NUM_DOPPLER_BINS, axes=0)
-                    pwr_db = 10.0 * np.log10(np.maximum(np.abs(rd) ** 2, 1e-12))
+                    pwr_db = 10.0 * np.log10(np.maximum(np.abs(rd) ** 2, 1e-12)).astype(np.float32)
                     t_cleave = time.perf_counter_ns()
 
-                    norm = np.clip((pwr_db + 120.0) / 120.0, 0.0, 1.0).astype(np.float32)
-                    logits = sess.run(["logits"], {"range_doppler": norm[None, None, :, :]})[0]
-                    cls_pred = int(logits.argmax(axis=1)[0])
+                    # Peak localization + 16x16 micro-Doppler ONNX classification
+                    masked = pwr_db.copy()
+                    masked[half_d, :] = -140.0
+                    masked[:, 0] = -140.0
+                    med = float(np.median(masked))
+                    flat_max = int(np.argmax(masked))
+                    pd, pr = divmod(flat_max, NUM_RANGE_BINS)
+                    cls_pred = 0
+                    if float(masked[pd, pr]) - med >= 11.0:
+                        patch = extract_patch(pwr_db, pd, pr)
+                        logits = sess.run(["logits"], {in_name: patch[None, None, :, :]})[0]
+                        cls_pred = int(logits.argmax(axis=1)[0])
                     t_infer = time.perf_counter_ns()
 
                     if cls_pred != 0:
@@ -131,17 +155,9 @@ def run_python_sdf(trace_path: Path, onnx_path: Path, num_cells: int, comm_per_s
     done.set()
     t.join()
 
-    expected_pos = sum(1 for lbl in labels if lbl[1] != 0)
-    tp = min(alerts_count, expected_pos)
-    fp = max(0, alerts_count - expected_pos)
-    fn = max(0, expected_pos - alerts_count)
-    prec = tp / max(1, tp + fp)
-    rec = tp / max(1, tp + fn)
-    f1 = 2 * prec * rec / max(1e-9, prec + rec)
-
     return {
         "system": "PythonSDF (Queue+NumPy+ORT)",
-        "inference_backend": "python-onnxruntime",
+        "inference_backend": "python-ort-16x16-cnn",
         "num_cells": num_cells,
         "cpis_per_cell": n_cpis,
         "alerts_emitted": alerts_count,
@@ -149,16 +165,17 @@ def run_python_sdf(trace_path: Path, onnx_path: Path, num_cells: int, comm_per_s
         "stage_cleave": percentile_stats_us(cleave_ns),
         "stage_weft": percentile_stats_us(weft_ns),
         "stage_emit": percentile_stats_us(emit_ns),
-        "precision": prec,
-        "recall": rec,
-        "f1": f1,
     }
 
 
-def run_python_stress(trace_path: Path, onnx_path: Path, num_cells: int, duration_secs: int, comm_per_sensing: int, pace_us: int) -> list:
-    _src_cells, n_cpis, echoes, _labels = load_trace(trace_path)
+def run_python_stress(
+    trace_path: Path, onnx_path: Path, num_cells: int, duration_secs: int, comm_per_sensing: int, pace_us: int
+) -> list:
+    _src_cells, n_cpis, echoes = load_trace(trace_path)
     sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    in_name = sess.get_inputs()[0].name
     hann_d = np.hanning(NUM_DOPPLER_BINS)[:, None].astype(np.float32)
+    half_d = NUM_DOPPLER_BINS // 2
 
     q: queue.Queue = queue.Queue(maxsize=4096)
     done = threading.Event()
@@ -182,9 +199,13 @@ def run_python_stress(trace_path: Path, onnx_path: Path, num_cells: int, duratio
                     cpi_bufs[cid].clear()
                     mat = mat - mat.mean(axis=0, keepdims=True)
                     rd = np.fft.fftshift(np.fft.fft(mat * hann_d, axis=0) / NUM_DOPPLER_BINS, axes=0)
-                    pwr_db = 10.0 * np.log10(np.maximum(np.abs(rd) ** 2, 1e-12))
-                    norm = np.clip((pwr_db + 120.0) / 120.0, 0.0, 1.0).astype(np.float32)
-                    logits = sess.run(["logits"], {"range_doppler": norm[None, None, :, :]})[0]
+                    pwr_db = 10.0 * np.log10(np.maximum(np.abs(rd) ** 2, 1e-12)).astype(np.float32)
+                    masked = pwr_db.copy()
+                    masked[half_d, :] = -140.0
+                    masked[:, 0] = -140.0
+                    pd, pr = divmod(int(np.argmax(masked)), NUM_RANGE_BINS)
+                    patch = extract_patch(pwr_db, pd, pr)
+                    logits = sess.run(["logits"], {in_name: patch[None, None, :, :]})[0]
                     if int(logits.argmax(axis=1)[0]) != 0:
                         lat = max(1, time.perf_counter_ns() - t_ingress)
                         with lock:
@@ -239,10 +260,12 @@ def run_python_stress(trace_path: Path, onnx_path: Path, num_cells: int, duratio
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cells", default="1,2,4")
-    parser.add_argument("--trace", type=Path, default=Path("sionna_rt_gen/traces/munich_sionna_4cell.bin"))
-    parser.add_argument("--onnx-model", type=Path, default=Path("sionna_rt_gen/models/range_doppler_cnn.onnx"))
+    parser.add_argument("--trace", type=Path, default=Path("sionna_rt_gen/traces/munich_v2_4cell.bin"))
+    parser.add_argument(
+        "--onnx-model", type=Path, default=Path("sionna_rt_gen/models/micro_doppler_cnn_16x16.onnx")
+    )
     parser.add_argument("--comm-per-sensing", type=int, default=4)
-    parser.add_argument("--pace-us", type=int, default=30)
+    parser.add_argument("--pace-us", type=int, default=35)
     parser.add_argument("--stress-secs", type=int, default=0)
     parser.add_argument("--stress-cells", type=int, default=4)
     parser.add_argument("--json-out", type=Path, default=Path("/tmp/python_baseline_results.json"))

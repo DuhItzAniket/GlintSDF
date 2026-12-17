@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DuhItzAniket/GlintSDF/actions/workflows/ci.yml"><img src="https://github.com/DuhItzAniket/GlintSDF/actions/workflows/ci.yml/badge.svg" alt="GlintSDF CI"/></a>
+  <a href="https://github.com/DuhItzAniket/GlintSDF/actions/workflows/ci.yml"><img src="https://github.com/DuhItzAniket/GlintSDF/actions/workflows/ci.yml/badge.svg" alt="GlintSDF CI & Security"/></a>
   <a href="https://github.com/DuhItzAniket/GlintSDF/releases"><img src="https://img.shields.io/github/v/release/DuhItzAniket/GlintSDF?color=76B900&labelColor=0A0D0E" alt="Latest Release"/></a>
-  <img src="https://img.shields.io/badge/Rust-2021_Edition-000000?logo=rust&logoColor=white" alt="Rust 2021"/>
-  <img src="https://img.shields.io/badge/NVIDIA_6G-Sionna_RT_%C2%B7_AI_Aerial-76B900?logo=nvidia&logoColor=white" alt="NVIDIA 6G Program"/>
+  <img src="https://img.shields.io/badge/Rust-forbid(unsafe__code)-000000?logo=rust&logoColor=white" alt="Zero Unsafe Rust"/>
+  <img src="https://img.shields.io/badge/NVIDIA_6G-Sionna_RT_%C2%B7_TensorRT_%C2%B7_Nsight-76B900?logo=nvidia&logoColor=white" alt="NVIDIA 6G Program"/>
   <img src="https://img.shields.io/badge/DSP_Hot--Path-0_Heap_Allocs-00D4FF?labelColor=0A0D0E" alt="Zero Heap Allocations"/>
-  <img src="https://img.shields.io/badge/Clippy-0_Warnings-10B981?labelColor=0A0D0E" alt="Zero Clippy Warnings"/>
-  <a href="https://colab.research.google.com/drive/1xbGtdTUEFOJAttfAAl70f5OynmflcNSg"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/></a>
+  <img src="https://img.shields.io/badge/Audit-0_CVEs_(214_Crates)-10B981?labelColor=0A0D0E" alt="Zero Vulnerabilities"/>
+  <a href="https://colab.research.google.com/drive/1PUU0fAs5OOzZkRWxYw-PKW6_xEvBRS5U"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open GPU Proof Notebook in Colab"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-FFFFFF?labelColor=0A0D0E" alt="Apache 2.0 License"/></a>
 </p>
 
@@ -17,17 +17,18 @@
 
 ## Overview
 
-In **6G Integrated Sensing and Communications (ISAC)**, a single millimeter-wave or sub-THz OFDM waveform simultaneously carries user-plane communication payloads and acts as a high-resolution radar to detect, classify, and localize drones, vehicles, and pedestrians. To expose this spatial perception to external safety-critical applications, 3GPP TR 22.837 introduces the **Sensing Data Function (SDF)**.
+In **6G Integrated Sensing and Communications (ISAC)**, a single millimeter-wave or sub-THz OFDM waveform simultaneously carries user-plane communication payloads and operates as a multi-static radar to detect, classify, and track drones, vehicles, and pedestrians. To expose this spatial perception to external safety-critical applications, 3GPP TR 22.837 introduces the **Sensing Data Function (SDF)**.
 
-**GlintSDF** is a standalone, lock-free Rust SDF microservice built for the **NVIDIA 6G Developer Program**. It eliminates garbage-collector pauses, mutex stalls, and communication-plane head-of-line blocking under high-rate multi-cell RF sensing bursts—combining wait-free communication isolation (`rtrb`), zero-allocation 2D Range-Doppler FFT processing (`rustfft`), live ONNX Runtime (`ort`) spatial AI (`19.4 KiB` Range-Invariant `DopplerNet`), 2D Gauss-Newton multi-cell trilateration, and a non-blocking 3GPP-style async WebSocket/REST & UDP/gRPC exposure broker.
+**GlintSDF (`v1.0.0`)** is a memory-safe (`#![forbid(unsafe_code)]`), lock-free Rust SDF microservice engineered for the **NVIDIA 6G Developer Program**. It eliminates garbage-collector pauses, mutex stalls, and communication-plane head-of-line blocking under high-rate multi-cell RF sensing spikes—combining wait-free communication isolation (`rtrb`), zero-allocation 3GPP NR OFDM reciprocal pilot & 2D Range-Doppler FFT processing (`rustfft`), $O(1)$ Summed-Area-Table 2D CA-CFAR with parabolic sub-bin peak interpolation, batched `16×16` micro-Doppler 2D ConvNet inference via live ONNX Runtime (`ort`), 4-cell circle-intersection Gauss-Newton trilateration, a 4D Constant-Velocity Extended Kalman Filter (`MultiTargetEkf`) with exact Hungarian assignment, and live `tonic` gRPC + `axum` WebSocket/Prometheus + binary UDP ingress interfaces.
 
 > **Unified 6G Stack Lineage ([`TESSERON v1.0.0`](https://github.com/DuhItzAniket/TESSERON)):** **GlintSDF** is the ISAC sensing pillar of the four-repo NVIDIA 6G Rust research suite—alongside [`BorrowPHY`](https://github.com/DuhItzAniket/BorrowPHY), [`Ferricage`](https://github.com/DuhItzAniket/Ferricage), and [`PithRoute`](https://github.com/DuhItzAniket/PithRoute)—whose architecture evolved directly into **`Kovara` (`kovara-sdf`)**, Engine #3 of the unified sub-250 µs **[`TESSERON`](https://github.com/DuhItzAniket/TESSERON)** 6G AI-RAN stack.
 
-### Strict Systems Invariants
-- **Wait-Free Communication Isolation**: [`IngressSplitter`](crates/cleave-sdf/src/ingress.rs) routes live 6G communication frames over a dedicated wait-free `rtrb` SPSC ring buffer while enforcing an explicit **drop-oldest** backpressure policy on bounded sensing queues—keeping live communication latency flat at **0.9 µs** with **0 drops** even under **25× sensing bursts**.
-- **Provably Zero-Allocation Baseband DSP**: [`RangeDopplerProcessor`](crates/cleave-sdf/src/dsp.rs) pre-allocates all `rustfft` plans, scratch buffers, Hann windows, EMA static clutter cancellation state, and CPI matrices once per cell worker thread—verified by a custom `#[global_allocator]` integration test ([`tests/zero_alloc_dsp.rs`](crates/cleave-sdf/tests/zero_alloc_dsp.rs)) proving **0 heap allocations** across 50 consecutive CPIs.
-- **Four-Stage Nanosecond Provenance**: Every [`SpatialAlert`](crates/glint-proto/src/frames.rs) carries `(t_rf_ingress_ns, t_cleave_done_ns, t_weft_infer_done_ns, t_alert_emit_ns)` via a monotonic `quanta` clock for exact stage-by-stage latency attribution.
-- **Non-Blocking Sensing Exposure**: [`glint-exposure`](crates/glint-exposure/src/lib.rs) bridges `WeftSDF` to external WebSocket subscribers over a bounded `tokio::sync::broadcast` ring so slow clients never backpressure RF DSP or AI inference.
+### Strict Systems & Security Invariants (`v1.0.0`)
+- **Zero-`unsafe` & Zero-CVE Supply Chain**: Every production crate enforces `#![forbid(unsafe_code)]`, using `bytemuck::Pod` for wire framing, `CirEcho::is_finite_valid()` to drop `NaN`/`Inf` RF packets, bounded subscriber caps (`MAX_WS_SUBSCRIBERS = 128`, `MAX_GRPC_SUBSCRIBERS = 128`), and continuous `RustSec` (`0/214` crates flagged) + `pip-audit` (`0` CVEs) verification. See [`SECURITY.md`](SECURITY.md).
+- **Wait-Free Communication Isolation**: [`IngressSplitter`](crates/cleave-sdf/src/ingress.rs) routes live 6G communication frames over a dedicated wait-free `rtrb` SPSC ring buffer while enforcing **drop-oldest** backpressure on bounded sensing queues—holding live communication latency flat at **0.35 µs P50** (`0` comm drops) under **25× sensing bursts** (vs. **185.0 µs P50 / 15.5 ms P99** in a shared `Mutex` FIFO).
+- **Provably Zero-Allocation Baseband DSP**: [`RangeDopplerProcessor`](crates/cleave-sdf/src/dsp.rs) supports both delay-domain CIR echoes (**45.2 µs/CPI**) and 3GPP NR OFDM reciprocal frequency-domain pilot estimation (`H = Y·conj(X)/(|X|²+ε)`, **53.1 µs/CPI**) plus 4-element ULA Bartlett AoA beamforming—verified at **0 heap allocations** across 50 CPIs by [`tests/zero_alloc_dsp.rs`](crates/cleave-sdf/tests/zero_alloc_dsp.rs).
+- **Multi-Target Radar DSP + EKF Tracking (`6.92 µs` 4-cell fusion)**: [`CaCfar2DEngine`](crates/weft-sdf/src/inference.rs) computes exact Neyman-Pearson 2D sliding-window CA-CFAR via a periodic Summed-Area Table (**76.5 µs/map**) with micro-Doppler sideband suppression and parabolic sub-bin interpolation, feeding a 4-epoch [`MultiCellCorrelator`](crates/weft-sdf/src/fusion.rs) and Joseph-stabilized [`MultiTargetEkf`](crates/weft-sdf/src/fusion.rs) with Kuhn-Munkres Hungarian association, Mahalanobis $\chi^2$ gating, $M$-of-$N$ confirmation, and NLoS coasting.
+- **Four-Stage Nanosecond Provenance**: Every 88-byte [`SpatialAlert`](crates/glint-proto/src/frames.rs) carries `(t_rf_ingress_ns, t_cleave_done_ns, t_weft_infer_done_ns, t_alert_emit_ns)` via a monotonic `quanta` clock alongside `aoa_deg`, `pos_std_m`, and `track_confirmed`.
 
 ---
 
@@ -44,7 +45,7 @@ All four standalone NVIDIA 6G Rust prototypes were unified into **[`TESSERON`](h
 ```mermaid
 flowchart LR
     subgraph SENS["ISAC Sensing Pillar"]
-        GLINT["GlintSDF (this repo)<br/>-> TESSERON Engine 3: Kovara<br/>Lock-Free 2D FFT · DopplerNet · 2D/3D Fusion"]
+        GLINT["GlintSDF (v1.0.0, this repo)<br/>-> TESSERON Engine 3: Kovara<br/>OFDM/CIR 2D FFT · 2D CA-CFAR · 16x16 CNN · Multi-Target EKF"]
     end
 
     subgraph PHY["Neural PHY Pillar"]
@@ -61,8 +62,8 @@ flowchart LR
 
     ZEV["TESSERON Substrate: Zevrik (64B Seqlock + Aerial E3 /dev/shm) & Collima (Sionna 2.2.1 DTIL RCU Twin)"]
 
-    BORROW -->|"CIR Echoes + Comm"| GLINT
-    GLINT -->|"SpatialAlert / Blockage TTA"| FERRI
+    BORROW -->|"CIR / OFDM Pilots + Comm"| GLINT
+    GLINT -->|"SpatialAlert / EKF Covariance"| FERRI
     FERRI -->|"Sub-ms MCS / Beam / Profile Grant"| BORROW
     FERRI -->|"Pre-Blockage Prune Hint"| PITH
     GLINT -.-> ZEV
@@ -74,35 +75,43 @@ flowchart LR
 | Repository | Release | TESSERON Engine | Architectural Role in the 6G AI-RAN Stack |
 | :--- | :---: | :--- | :--- |
 | **[`TESSERON`](https://github.com/DuhItzAniket/TESSERON)** | `v1.0.0` | **All 6 Engines** (`Zevrik`, `Kymara`, `Kovara`, `Apsidal`, `Oktara`, `Collima`) | Unified sub-250 µs Spatial-to-Semantic 6G AI-RAN stack (`184.82 µs` P50, `97.75%` slot hit rate, `1.31%` 28 GHz NLoS BLER, NVIDIA Aerial E3 `/dev/shm` + Sionna 2.2.1 DTIL). |
-| **[`GlintSDF`](https://github.com/DuhItzAniket/GlintSDF)** *(this repo)* | `v0.2.2` | **`Kovara`** (`kovara-sdf`) | Lock-free 6G ISAC Sensing Data Function: wait-free comm/sensing split, zero-alloc 2D Range-Doppler FFT, `19.4 KiB` ONNX `DopplerNet`, 2D Gauss-Newton trilateration (`0.97 m` RMSE). *(In TESSERON's 6-way ablation, removing `Kovara` increases 28 GHz NLoS BLER from `1.31% → 76.58%` and outage from `1.50 ms → 54.00 ms`.)* |
+| **[`GlintSDF`](https://github.com/DuhItzAniket/GlintSDF)** *(this repo)* | `v1.0.0` | **`Kovara`** (`kovara-sdf`) | Zero-`unsafe` lock-free 6G ISAC Sensing Data Function: OFDM/CIR 2D FFT, $O(1)$ SAT 2D CA-CFAR, `60.0 KiB` batched `16×16` Micro-Doppler 2D CNN, 4-cell trilateration & 4D EKF+Hungarian tracker, live `tonic` gRPC + WS/Prometheus + UDP ingress. *(In TESSERON's 6-way ablation, removing `Kovara` raises 28 GHz NLoS BLER from `1.31% → 76.58%`.)* |
 | **[`BorrowPHY`](https://github.com/DuhItzAniket/BorrowPHY)** | `v2.0.0` | **`Kymara`** (`kymara-phy`) | Memory-safe, zero-copy Rust runtime for NVIDIA Sionna 5G/6G neural receivers via TensorRT 10/11 FP16 DMA with compile-time affine typestate CUDA stream safety (`128 µs` $\mu=2$ real-time). |
 | **[`Ferricage`](https://github.com/DuhItzAniket/Ferricage)** | `v1.2.0` | **`Apsidal`** (`apsidal-sdk` / `apsidal-du`) | Deterministic, zero-alloc Rust + WebAssembly (`wasmtime` AOT SIMD128) sandbox for sub-millisecond AI dApps inside 6G O-RAN Distributed Units (`< 200 ns` fault containment swap). |
 | **[`PithRoute`](https://github.com/DuhItzAniket/PithRoute)** | `v1.0.1` | **`Oktara`** (`oktara-upf`) | Memory-safe, zero-copy Rust 6G Semantic User Plane Function (`GistUPF` + `PareUPF`, QUIC RFC 9221 datagrams) with NVIDIA Sionna 5G NR LDPC and split-DNN tensor pruning. |
 
 ---
 
-## Verified Benchmarks (3D NVIDIA Sionna RT Munich Dataset)
+## Verified `v1.0.0` Benchmarks (Multi-Target, Overlapping Speeds, $1/R^4$ Path Loss & NLoS)
 
-Evaluated head-to-head on **3D Mitsuba 3 / NVIDIA Sionna RT Munich street-canyon CIR traces** (`28 GHz / 400 MHz`, `240 CPIs × 4 gNB cells = 960 Range-Doppler maps`, 4 interleaved 6G communication frames per sensing echo) running our **`19.4 KiB` Range-Invariant `DopplerNet` ONNX model** (`96.35%` single-cell held-out validation accuracy, `1.000` clutter & pedestrian F1):
+Evaluated head-to-head on **`TRACE_VERSION = 2` multi-target 28 GHz / 400 MHz urban traces** (`2–3` simultaneous moving targets per CPI with **overlapping bulk velocities**, $1/R^4$ Radar Range Equation scaling, fractional-delay sinc leakage, UAV rotor harmonics, vehicle extended range chassis, pedestrian sinusoidal gait sidebands, and `8%` partial NLoS cell shadowing) on a 2-vCPU Linux `x86_64` host:
 
-| System | Cells | E2E P50 | E2E P99 | GC Cycles | F1 Score | 2D Pos RMSE | RSS Drift (15s) |
+### 1. Multi-Cell Latency, Tracking & Classification (4 Concurrent gNBs)
+
+| System (4 gNBs, Multi-Target v2 Trace) | E2E P50 | E2E P99 | GC Cycles | Fused Cls Acc | 2D Pos RMSE | OSPA ($c=4$ m) | RSS Drift (12s) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **GlintSDF (Lock-Free + CFAR)** | 4 | **291.1 µs** | **720.9 µs** | **0** | **0.993** | **3.84 m** | **0.00 MiB** (29.17 flat) |
-| **GlintSDF (Lock-Free + Live ORT)** | 4 | **432.6 µs** | 1,366.0 µs | **0** | **1.000** | **0.97 m** | **+1.41 MiB** (58.05–59.46) |
-| GoSDF (Goroutines + GC) | 4 | 556.5 µs | 1,011.2 µs | 2 (6 in 15s) | 0.390 | — | +10.56 MiB (25.27→35.83) |
-| PythonSDF (`Queue` + NumPy + ORT) | 4 | 2,032.6 µs | 4,712.5 µs | 570 (15s) | 0.400 | — | +1.78 MiB (73.64→75.42) |
-| **GlintSDF (Lock-Free + CFAR)** | 16 | **1,118.2 µs** | 5,881.9 µs | **0** | **0.947** | — | — |
-| **GlintSDF (Lock-Free + Live ORT)** | 16 | **1,186.8 µs** | 6,336.5 µs | **0** | **0.989** | — | — |
-| GoSDF (Goroutines + GC) | 16 | 1,788.2 µs | 4,288.8 µs | 7 | 0.114 | — | — |
-| PythonSDF (`Queue` + NumPy + ORT) | 16 | 26,024.8 µs | 37,032.1 µs | PyGC/GIL | 0.118 | — | — |
+| **GlintSDF (Lock-Free + 2D CA-CFAR + EKF)** | **769.5 µs** | **2,773.0 µs** | **0** | 57.8% | **0.91 m** | **2.23 m** | **+0.00 MiB** (51.77 flat) |
+| **GlintSDF (Lock-Free + Batched `16×16` ORT CNN)** | **1,798.1 µs** | **6,918.1 µs** | **0** | **89.2%** *(+31.4%)* | **0.92 m** | **2.24 m** | +1.57 MiB (ORT arena) |
+| **GlintSDF + ORT (`Zero-Shot Unseen Étoile Scene`)** | **1,362.9 µs** | **4,771.8 µs** | **0** | **85.2%** | **1.06 m** | **2.01 m** | — |
+| `MutexBaseline` (Locked + Same 2D CA-CFAR + EKF) | 1,361.9 µs | 4,870.1 µs | 0 | 59.2% | 0.95 m | 2.30 m | — |
+| `GoSDF` (Goroutines + 2D CA-CFAR + GC) | 7,543.3 µs | 11,450.9 µs | 4 | — | — | — | +5.5 MiB (GC sawtooth) |
+| `PythonSDF` (`Queue` + NumPy + `16×16` ORT) | 2,643.8 µs | 10,399.4 µs | PyGC/GIL | — | — | — | +2.0 MiB |
 
-- **Sub-Meter 2D Localization (`0.97 m` RMSE) & `1.000` F1** across 4 ray-traced Munich gNB cells (**12.5×** lower RMSE than single-cell `12.12 m`).
-- **21.9×–23.3× lower median latency** than Python at 16 concurrent cells (`1.12–1.19 ms` vs. `26.02 ms`).
-- **0.00 MiB RSS drift** across 15s of continuous 4-cell streaming (`GlintSDF CFAR` flat at `29.17 MiB` vs. Go `+10.56 MiB` and Python `75.42 MiB`).
-- **Flat `0.9 µs` median communication latency** (`0` dropped comm frames) from `1×` up to `25×` sensing burst spikes (`37,468` stale sensing echoes cleanly evicted via drop-oldest).
+- **Micro-Doppler AI Advantage Under Overlapping Speeds**: Classical heuristics plateau at `57.8%` when slow vehicles, pedestrians, and loitering UAVs share `2–4 m/s` radial velocities. Our **`60.0 KiB` 2D Micro-Doppler ConvNet** (`16×16` peak-normalized patches) + 4-cell voting + EKF temporal smoothing reaches **`89.2%`** in-scene (Munich), **`94.6%`** at `+25 dB` SNR, and **`85.2%`** **zero-shot on an unseen urban layout (`Étoile`)** (+14.1% above single-cell `71.1%` patch accuracy).
+- **8-Cell Tail-Latency Resilience**: Under 8-cell contention, `GlintSDF (2D CA-CFAR)` holds **`8.90 ms` P99** while `MutexBaseline` degrades to **`79.50 ms` P99** (**8.9× higher tail latency**).
+- **Communication-Plane Isolation (`25×` Sensing Flood)**: `GlintSDF` maintains **`0.35 µs` P50 / `50.6 µs` P99** live comm latency (`0` drops, `37,468` stale sensing echoes evicted) vs. **`185.0 µs` P50 / `15,491.1 µs` P99** for a shared `Mutex` FIFO (**528× lower P50, 306× lower P99**).
+
+### 2. Criterion Hot-Path Microbenchmarks (Single-Thread Release `x86_64`)
+
+| Microbenchmark Kernel | Median Time | Heap Allocations |
+| :--- | ---: | ---: |
+| `cleave_cpi_cir_32x64` (EMA clutter + Hann + 32×64 Doppler FFT) | **45.2 µs** | **0** (proven) |
+| `cleave_cpi_ofdm_reciprocal_32x64` (NR pilot `Y/X` + Range IFFT + Doppler FFT) | **53.1 µs** | **0** (proven) |
+| `weft_2d_ca_cfar_sat_32x64` ($O(1)$ SAT 2D CA-CFAR + NMS + sub-bin interp) | **76.5 µs** | **0** |
+| `weft_4cell_fusion_and_ekf_2targets` (4-cell circle trilateration + 4D EKF + Hungarian) | **6.92 µs** | **0** |
 
 <p align="center">
-  <img src="paper_figures/fig1_latency_scaling.png" width="49%" alt="1-16 Cell Latency Scaling"/>
+  <img src="paper_figures/fig1_latency_scaling.png" width="49%" alt="1-8 Cell Latency Scaling"/>
   <img src="paper_figures/fig2_stage_breakdown.png" width="49%" alt="Stage-by-Stage Provenance Breakdown"/>
 </p>
 <p align="center">
@@ -110,99 +119,105 @@ Evaluated head-to-head on **3D Mitsuba 3 / NVIDIA Sionna RT Munich street-canyon
   <img src="paper_figures/fig5_memory_stability.png" width="49%" alt="Sustained RSS Memory and Latency Stability"/>
 </p>
 <p align="center">
-  <img src="paper_figures/fig4_range_doppler_heatmap.png" width="82%" alt="3D Sionna RT Munich Range-Doppler Heatmaps"/>
+  <img src="paper_figures/fig6_snr_ospa_ablation.png" width="90%" alt="SNR Sensitivity Ablation: OSPA, MOTA, F1, and Micro-Doppler CNN vs Heuristic"/>
+</p>
+<p align="center">
+  <img src="paper_figures/fig4_range_doppler_heatmap.png" width="96%" alt="Multi-Target 2D Range-Doppler and 16x16 Micro-Doppler Patches"/>
 </p>
 
 ---
 
 ## Workspace & Crate Overview
 
-| Crate / Directory | Responsibility | Key Exports / Entrypoints |
-| :--- | :--- | :--- |
-| [`crates/glint-proto`](crates/glint-proto) | Zero-copy `#[repr(C)]` ABI, `quanta` monotonic clock & gRPC schema | `RadioFrame`, `CirEcho`, `DelayDopplerMap`, `SpatialAlert`, `StageTimestamps`, [`glint_sdf.proto`](crates/glint-proto/proto/glint_sdf.proto) |
-| [`crates/cleave-sdf`](crates/cleave-sdf) | Lock-free ingress splitter & zero-alloc 2D Range-Doppler DSP | `IngressSplitter`, `RangeDopplerProcessor`, `CleavePipeline`, [`zero_alloc_dsp.rs`](crates/cleave-sdf/tests/zero_alloc_dsp.rs) |
-| [`crates/weft-sdf`](crates/weft-sdf) | AI inference (`ort` / CA-CFAR), 2D Gauss-Newton fusion & tracking | `SensingInferenceEngine`, `OrtInferenceEngine`, `CfarHeuristicEngine`, `MultiCellCorrelator`, `SpatialTrackTable`, `WeftEngine` |
-| [`crates/glint-exposure`](crates/glint-exposure) | 3GPP-style async WebSocket/REST alert broker | `BroadcastAlertSink`, `build_router`, `glint-sdf-server` binary |
-| [`crates/glint-bench`](crates/glint-bench) | Multi-cell load generator, RMSE/F1 eval, spike sweep & RSS stress test | `glint-bench` binary (`--cells`, `--onnx-model`, `--comm-spike-sweep`, `--stress-secs`) |
-| [`baselines/`](baselines) | Cross-language SDF reference baselines | Go 1.24 GC baseline ([`go_sdf_baseline`](baselines/go_sdf_baseline/main.go)) & Python ORT baseline ([`python_sdf_baseline.py`](baselines/python_sdf_baseline.py)) |
-| [`sionna_rt_gen/`](sionna_rt_gen) | 3D Sionna RT dataset generator & `DopplerNet` ONNX pipeline | [`generate_isac_scene.py`](sionna_rt_gen/generate_isac_scene.py), [`train_export_onnx.py`](sionna_rt_gen/train_export_onnx.py), [Colab+ GPU Notebook](https://colab.research.google.com/drive/1xbGtdTUEFOJAttfAAl70f5OynmflcNSg) |
-| [`scripts/`](scripts) & [`assets/`](assets) | Figure plotting & vector architecture graphics | [`plot_paper_figures.py`](scripts/plot_paper_figures.py), [`glintsdf_banner.png`](assets/glintsdf_banner.png), [`glintsdf_architecture.svg`](assets/glintsdf_architecture.svg) |
+| Crate / Directory | Policy | Responsibility | Key Exports / Entrypoints |
+| :--- | :---: | :--- | :--- |
+| [`crates/glint-proto`](crates/glint-proto) | `forbid(unsafe)` | Zero-copy `bytemuck::Pod` ABI, `quanta` clock & gRPC schema | `RadioFrame`, `CirEcho`, `DelayDopplerMap`, `SpatialAlert`, `GroundTruthFrame`, [`glint_sdf.proto`](crates/glint-proto/proto/glint_sdf.proto) |
+| [`crates/cleave-sdf`](crates/cleave-sdf) | `forbid(unsafe)` | Lock-free ingress splitter, NaN sanitizer, OFDM/CIR 2D FFT & ULA AoA | `IngressSplitter`, `RangeDopplerProcessor`, `estimate_ula_aoa_deg`, [`zero_alloc_dsp.rs`](crates/cleave-sdf/tests/zero_alloc_dsp.rs), [`dsp_bench.rs`](crates/cleave-sdf/benches/dsp_bench.rs) |
+| [`crates/weft-sdf`](crates/weft-sdf) | `forbid(unsafe)` | $O(1)$ SAT 2D CA-CFAR, batched `16×16` ORT CNN, 4-epoch fusion & EKF | `CaCfar2DEngine`, `OrtInferenceEngine`, `MultiCellCorrelator`, `MultiTargetEkf`, [`fusion_bench.rs`](crates/weft-sdf/benches/fusion_bench.rs) |
+| [`crates/glint-exposure`](crates/glint-exposure) | `forbid(unsafe)` | Live `tonic` gRPC, `axum` WS/REST, Prometheus `/metrics` & UDP RF ingress | `GlintGrpcService`, `BroadcastAlertSink`, `spawn_udp_radio_ingress`, `glint-exposure` server |
+| [`crates/glint-bench`](crates/glint-bench) | `forbid(unsafe)` | Multi-cell load generator, Hungarian OSPA/MOTA/F1, spike sweep & RSS stress | `glint-bench` binary (`--cells`, `--trace`, `--onnx-model`, `--comm-spike-sweep`, `--stress-secs`) |
+| [`baselines/`](baselines) | — | Cross-language SDF baselines (`TRACE_VERSION = 2` + 2D CA-CFAR / ORT) | Go 1.24 GC baseline ([`go_sdf_baseline`](baselines/go_sdf_baseline/main.go)) & Python ORT baseline ([`python_sdf_baseline.py`](baselines/python_sdf_baseline.py)) |
+| [`sionna_rt_gen/`](sionna_rt_gen) | — | Multi-target `v2` Sionna RT / synthetic generator, `16×16` CNN & GPU proof notebook | [`generate_isac_scene.py`](sionna_rt_gen/generate_isac_scene.py), [`train_export_onnx.py`](sionna_rt_gen/train_export_onnx.py), [Colab+ GPU Proof Notebook](https://colab.research.google.com/drive/1PUU0fAs5OOzZkRWxYw-PKW6_xEvBRS5U) |
+| [`docs/`](docs) & [`SECURITY.md`](SECURITY.md) | — | NVIDIA DevTools GPU evidence guide & memory-safety / CVE audit posture | [`NVIDIA_DEVTOOLS_EVIDENCE.md`](docs/NVIDIA_DEVTOOLS_EVIDENCE.md), [`SECURITY.md`](SECURITY.md) |
 
 ---
 
 ## Quickstart & Reproducibility
 
-### 1. Lint, Test & Build (Zero Warnings)
+### 1. Lint, Test, Benchmark & Security Audit
 ```bash
+# Requires protobuf-compiler (protoc) for tonic gRPC codegen
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo bench --workspace -- --quick
 cargo build --workspace --release
+
+# Dependency vulnerability audits
+cargo audit
+pip-audit --desc=off
 ```
 
-### 2. Generate 3D Sionna RT (or Synthetic) Traces & Train `DopplerNet` ONNX
+### 2. Generate Dual-Scene Multi-Target Traces & Train `16×16` Micro-Doppler 2D CNN
 ```bash
-# GPU / Colab+ with NVIDIA Sionna RT (`sionna-rt` + `mitsuba`):
-python3 sionna_rt_gen/generate_isac_scene.py \
-  --mode sionna --cells 4 --cpis 240 \
-  --out sionna_rt_gen/traces/munich_sionna_4cell.bin
+# Generate Munich & unseen Étoile v2 traces (--mode sionna on GPU, --mode synthetic on CPU)
+python3 sionna_rt_gen/generate_isac_scene.py --mode synthetic --scene munich --cells 4 --cpis 240 --snr-db 22.0 --out sionna_rt_gen/traces/munich_v2_4cell.bin
+python3 sionna_rt_gen/generate_isac_scene.py --mode synthetic --scene etoile --cells 4 --cpis 160 --snr-db 22.0 --seed 99 --out sionna_rt_gen/traces/etoile_v2_4cell.bin
 
-# Or CPU-only synthetic fallback: --mode synthetic
-
-# Train & verify 19.4 KiB Range-Invariant DopplerNet ONNX model
+# Train 60 KiB 2D Micro-Doppler CNN on Munich & evaluate zero-shot on unseen Étoile
 python3 sionna_rt_gen/train_export_onnx.py \
-  --trace sionna_rt_gen/traces/munich_sionna_4cell.bin \
-  --out sionna_rt_gen/models/range_doppler_cnn.onnx
+  --trace sionna_rt_gen/traces/munich_v2_4cell.bin \
+  --test-trace sionna_rt_gen/traces/etoile_v2_4cell.bin \
+  --out sionna_rt_gen/models/micro_doppler_cnn_16x16.onnx
 ```
 
-### 3. Run Benchmarks (1–16 Cells, Live ORT, Comm Isolation & 15s RSS Stress Test)
+### 3. Run Benchmarks, Cross-Scene Eval & SNR Ablation
 ```bash
 ORT_LIB=$(python3 -c "import onnxruntime, pathlib; print(next(pathlib.Path(onnxruntime.__file__).parent.glob('capi/libonnxruntime.so*')))")
 
-# GlintSDF (CFAR) + Rust MutexBaseline + Comm-Plane Spike Sweep
-./target/release/glint-bench --cells 1,2,4,8,16 \
-  --trace sionna_rt_gen/traces/munich_sionna_4cell.bin \
-  --comm-spike-sweep --json-out bench_cfar.json --comm-json-out comm_isolation.json
+# GlintSDF (2D CA-CFAR) + fair MutexBaseline + Comm-Plane Spike Sweep + 12s RSS Stability
+./target/release/glint-bench --cells 1,2,4,8 --pace-us 55 \
+  --trace sionna_rt_gen/traces/munich_v2_4cell.bin \
+  --comm-spike-sweep --stress-secs 12 --stress-cells 4
 
-# GlintSDF with Live ONNX Runtime (`ort`) + 15s RSS Stability Stress Test
-ORT_DYLIB_PATH="$ORT_LIB" ./target/release/glint-bench --cells 1,2,4,8,16 \
-  --trace sionna_rt_gen/traces/munich_sionna_4cell.bin \
-  --onnx-model sionna_rt_gen/models/range_doppler_cnn.onnx --json-out bench_ort.json
+# GlintSDF with Live Batched 16x16 Micro-Doppler ORT CNN (Munich & Zero-Shot Étoile)
+ORT_DYLIB_PATH="$ORT_LIB" ./target/release/glint-bench --cells 1,2,4,8 --pace-us 55 --skip-mutex \
+  --trace sionna_rt_gen/traces/munich_v2_4cell.bin \
+  --onnx-model sionna_rt_gen/models/micro_doppler_cnn_16x16.onnx
 
-ORT_DYLIB_PATH="$ORT_LIB" ./target/release/glint-bench --stress-secs 15 --stress-cells 4 \
-  --trace sionna_rt_gen/traces/munich_sionna_4cell.bin \
-  --onnx-model sionna_rt_gen/models/range_doppler_cnn.onnx --stress-json-out rust_ort_stress.json
-
-# Go 1.24 (GC) & Python (ORT) Baselines
-(cd baselines/go_sdf_baseline && go run . --cells 1,2,4,8,16 --trace ../../sionna_rt_gen/traces/munich_sionna_4cell.bin --json-out ../../go_scaling.json)
-python3 baselines/python_sdf_baseline.py --cells 1,2,4,8,16 --trace sionna_rt_gen/traces/munich_sionna_4cell.bin --onnx-model sionna_rt_gen/models/range_doppler_cnn.onnx --json-out python_scaling.json
+# Full -5 dB to +25 dB SNR Sensitivity Ablation
+python3 scripts/run_snr_ablation.py
 ```
 
-### 4. Launch the Live 3GPP Sensing Exposure Microservice
+### 4. Launch the Live 3GPP Sensing Exposure Microservice (REST + WS + gRPC + Prometheus + UDP)
 ```bash
-./target/release/glint-sdf-server --bind 0.0.0.0:8080 --cells 4
+./target/release/glint-exposure --bind 0.0.0.0:8080 --grpc-bind 0.0.0.0:50051 --cells 4
+# Optional live binary UDP RadioFrame ingress: --udp-ingress 0.0.0.0:9000
 # Endpoints:
-#   GET http://localhost:8080/health
-#   GET http://localhost:8080/v1/telemetry
-#   WS  ws://localhost:8080/v1/ws/alerts?max_range_m=15&min_confidence=0.7
+#   GET  http://localhost:8080/health
+#   GET  http://localhost:8080/v1/telemetry
+#   GET  http://localhost:8080/metrics              (Prometheus exposition)
+#   WS   ws://localhost:8080/v1/ws/alerts?max_range_m=15&min_confidence=0.7
+#   gRPC grpc://localhost:50051  glint.sdf.v1.SensingDataFunction/{SubscribeSpatialAlerts,GetTelemetry}
 ```
 
 ---
 
-## NVIDIA 6G Developer Program Frameworks
-- **3D Electromagnetic Ray Tracing**: [`NVlabs/sionna`](https://github.com/NVlabs/sionna) — Sionna RT (`PathSolver` / Mitsuba 3 Munich urban street canyon)
+## NVIDIA 6G Developer Program Frameworks & GPU Proof Evidence
+- **3D Electromagnetic Ray Tracing**: [`NVlabs/sionna`](https://github.com/NVlabs/sionna) — Sionna RT (`PathSolver` / Mitsuba 3 `munich` & `etoile` 3D scenes)
 - **GPU-Accelerated AI-RAN**: [`NVIDIA/aerial-cuda-accelerated-ran`](https://github.com/NVIDIA/aerial-cuda-accelerated-ran) · [`NVIDIA/aerial-framework`](https://github.com/NVIDIA/aerial-framework)
+- **GPU Verification & Nsight Proof Artifacts**: Run [`02_sionna_rt_3d_moving_mesh_and_nsight.ipynb`](https://colab.research.google.com/drive/1PUU0fAs5OOzZkRWxYw-PKW6_xEvBRS5U) on an NVIDIA GPU runtime and follow [`docs/NVIDIA_DEVTOOLS_EVIDENCE.md`](docs/NVIDIA_DEVTOOLS_EVIDENCE.md) to archive `nvidia-smi`, Mitsuba 3D rendered scenes, TensorRT FP16 benchmarks, and Nsight Systems (`.nsys-rep`) captures.
 
 ---
 
 ## License & Citation
 
-Licensed under the [Apache License 2.0](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for release history, [`TESSERON` Legacy Dossier](https://github.com/DuhItzAniket/TESSERON/blob/main/docs/legacy_dossiers/GlintSDF/README.md) for full ABI handoff notes, and [CITATION.cff](CITATION.cff) for citation metadata.
+Licensed under the [Apache License 2.0](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for release history, [SECURITY.md](SECURITY.md) for security invariants, [`TESSERON` Legacy Dossier](https://github.com/DuhItzAniket/TESSERON/blob/main/docs/legacy_dossiers/GlintSDF/README.md) for ABI handoff notes, and [CITATION.cff](CITATION.cff) for citation metadata.
 
 ```bibtex
 @software{kumar2026glintsdf,
   title   = {GlintSDF: Lock-Free Rust Sensing Data Function for Real-Time 6G Integrated Sensing and Communications},
   author  = {Aniket Kumar},
-  version = {0.2.2},
+  version = {1.0.0},
   year    = {2026},
   url     = {https://github.com/DuhItzAniket/GlintSDF}
 }

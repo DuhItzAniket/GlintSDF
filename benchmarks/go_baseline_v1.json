@@ -1,0 +1,134 @@
+[
+  {
+    "system": "GoSDF (goroutines+GC)",
+    "inference_backend": "go-ca-cfar-2d",
+    "num_cells": 1,
+    "cpis_per_cell": 240,
+    "alerts_emitted": 417,
+    "e2e": {
+      "p50_us": 581.502,
+      "p99_us": 4657.308,
+      "p999_us": 7225.441,
+      "mean_us": 1159.048599056604
+    },
+    "stage_cleave": {
+      "p50_us": 202.049,
+      "p99_us": 4251.848,
+      "p999_us": 5700.308,
+      "mean_us": 601.3868113207546
+    },
+    "stage_weft": {
+      "p50_us": 370.775,
+      "p99_us": 4433.43,
+      "p999_us": 4441.167,
+      "mean_us": 557.5195754716981
+    },
+    "stage_emit": {
+      "p50_us": 0.11,
+      "p99_us": 0.388,
+      "p999_us": 5.37,
+      "mean_us": 0.14221226415094337
+    },
+    "gc_cycles": 1,
+    "gc_pause_total_us": 131.367
+  },
+  {
+    "system": "GoSDF (goroutines+GC)",
+    "inference_backend": "go-ca-cfar-2d",
+    "num_cells": 2,
+    "cpis_per_cell": 240,
+    "alerts_emitted": 887,
+    "e2e": {
+      "p50_us": 909.141,
+      "p99_us": 4917.44,
+      "p999_us": 5930.299,
+      "mean_us": 1044.7946037296038
+    },
+    "stage_cleave": {
+      "p50_us": 378.869,
+      "p99_us": 4544.582,
+      "p999_us": 5566.945,
+      "mean_us": 666.7833939393939
+    },
+    "stage_weft": {
+      "p50_us": 354.756,
+      "p99_us": 591.479,
+      "p999_us": 4442.97,
+      "mean_us": 377.88548251748256
+    },
+    "stage_emit": {
+      "p50_us": 0.106,
+      "p99_us": 0.369,
+      "p999_us": 5.035,
+      "mean_us": 0.12572727272727274
+    },
+    "gc_cycles": 2,
+    "gc_pause_total_us": 234.859
+  },
+  {
+    "system": "GoSDF (goroutines+GC)",
+    "inference_backend": "go-ca-cfar-2d",
+    "num_cells": 4,
+    "cpis_per_cell": 240,
+    "alerts_emitted": 1739,
+    "e2e": {
+      "p50_us": 7543.327,
+      "p99_us": 11450.851,
+      "p999_us": 12865.938,
+      "mean_us": 7544.58834902411
+    },
+    "stage_cleave": {
+      "p50_us": 7184.374,
+      "p99_us": 11120.211,
+      "p999_us": 12503.8,
+      "mean_us": 7186.446190585534
+    },
+    "stage_weft": {
+      "p50_us": 346.264,
+      "p99_us": 755.028,
+      "p999_us": 1852.959,
+      "mean_us": 357.99923421354765
+    },
+    "stage_emit": {
+      "p50_us": 0.094,
+      "p99_us": 0.182,
+      "p999_us": 40.173,
+      "mean_us": 0.14292422502870264
+    },
+    "gc_cycles": 4,
+    "gc_pause_total_us": 674.162
+  },
+  {
+    "system": "GoSDF (goroutines+GC)",
+    "inference_backend": "go-ca-cfar-2d",
+    "num_cells": 8,
+    "cpis_per_cell": 240,
+    "alerts_emitted": 3478,
+    "e2e": {
+      "p50_us": 7633.003,
+      "p99_us": 11615.32,
+      "p999_us": 14584.637,
+      "mean_us": 7896.814989667049
+    },
+    "stage_cleave": {
+      "p50_us": 7272.233,
+      "p99_us": 11219,
+      "p999_us": 14199.636,
+      "mean_us": 7533.9310975889775
+    },
+    "stage_weft": {
+      "p50_us": 347.323,
+      "p99_us": 715.421,
+      "p999_us": 2551.21,
+      "mean_us": 362.7718760045924
+    },
+    "stage_emit": {
+      "p50_us": 0.094,
+      "p99_us": 0.202,
+      "p999_us": 0.551,
+      "mean_us": 0.11201607347876005
+    },
+    "gc_cycles": 8,
+    "gc_pause_total_us": 1858.603
+  }
+]

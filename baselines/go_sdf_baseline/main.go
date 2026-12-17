@@ -1,9 +1,9 @@
-// Go GC-based Sensing Data Function (SDF) baseline for GlintSDF evaluation.
+// Go GC-based Sensing Data Function (SDF) baseline for GlintSDF v1.0.0 evaluation.
 //
-// Replays the exact binary `GLINTSDF` CIR trace across 1, 2, 4, 8 cells using
-// idiomatic Go goroutines, buffered channels, heap-allocated complex slices,
-// and Go's garbage collector — reporting E2E P50/P99/P99.9 latency, stage
-// breakdown, F1, and Go runtime GC pause statistics (`runtime.MemStats`).
+// Replays `TRACE_VERSION = 2` (and `v1`) binary `GLINTSDF` CIR traces across 1–16
+// cells using idiomatic Go goroutines, buffered channels, heap-allocated complex
+// slices, 2D sliding-window CA-CFAR, and Go's garbage collector — reporting E2E
+// P50/P99/P99.9 latency, stage breakdown, and Go runtime GC pause statistics.
 package main
 
 import (
@@ -23,8 +23,9 @@ import (
 )
 
 const (
-	numRangeBins   = 64
-	numDopplerBins = 32
+	numRangeBins     = 64
+	numDopplerBins   = 32
+	maxTargetsPerCpi = 4
 )
 
 type traceHeader struct {
@@ -39,8 +40,8 @@ type traceHeader struct {
 	SymbolDurationUs float32
 }
 
-type groundTruth struct {
-	CpiIdx            uint32
+type groundTruthLabel struct {
+	TargetID          uint32
 	TargetClass       uint8
 	Pad               [3]byte
 	PosXM             float32
@@ -49,6 +50,12 @@ type groundTruth struct {
 	VelYMps           float32
 	RangeFromOriginM  float32
 	RadialVelocityMps float32
+}
+
+type groundTruthFrame struct {
+	CpiIdx     uint32
+	NumTargets uint32
+	Targets    [maxTargetsPerCpi]groundTruthLabel
 }
 
 type radioFrame struct {
@@ -77,9 +84,6 @@ type benchResult struct {
 	StageCleave      latencyStatsUs `json:"stage_cleave"`
 	StageWeft        latencyStatsUs `json:"stage_weft"`
 	StageEmit        latencyStatsUs `json:"stage_emit"`
-	Precision        float64        `json:"precision"`
-	Recall           float64        `json:"recall"`
-	F1               float64        `json:"f1"`
 	NumGC            uint32         `json:"gc_cycles"`
 	GcPauseTotalUs   float64        `json:"gc_pause_total_us"`
 }
@@ -114,10 +118,8 @@ func computeStats(samples []int64) latencyStatsUs {
 	}
 }
 
-// Radix-2 Cooley-Tukey FFT on a power-of-2 complex64 slice.
 func fftRadix2(x []complex64) {
 	n := len(x)
-	// Bit-reversal permutation
 	for i, j := 1, 0; i < n; i++ {
 		bit := n >> 1
 		for ; j&bit != 0; bit >>= 1 {
@@ -145,7 +147,103 @@ func fftRadix2(x []complex64) {
 	}
 }
 
-func loadTrace(path string) (traceHeader, [][][][]complex64, []groundTruth, error) {
+// 2D Sliding-Window CA-CFAR (matches WeftSDF guard=1, train=3, P_fa=1e-5 workload).
+func detectCaCfar2D(rdPower [][]float32) int {
+	halfD := numDopplerBins / 2
+	const halfOd = 4
+	const halfOr = 4
+	const gd = 1
+	const gr = 1
+
+	lin := make([][]float64, numDopplerBins)
+	var floorSum float64
+	floorCnt := 0
+	for d := 0; d < numDopplerBins; d++ {
+		lin[d] = make([]float64, numRangeBins)
+		for r := 0; r < numRangeBins; r++ {
+			p := math.Pow(10.0, float64(rdPower[d][r])*0.1)
+			lin[d][r] = p
+			if d != halfD && r >= 2 {
+				floorSum += p
+				floorCnt++
+			}
+		}
+	}
+	approxFloor := floorSum / float64(maxInt(1, floorCnt))
+
+	paddedRows := numDopplerBins + 2*halfOd
+	sat := make([][]float64, paddedRows+1)
+	for i := range sat {
+		sat[i] = make([]float64, numRangeBins+1)
+	}
+	for pr := 0; pr < paddedRows; pr++ {
+		d := (pr + numDopplerBins - halfOd) % numDopplerBins
+		rowAcc := 0.0
+		for r := 0; r < numRangeBins; r++ {
+			v := lin[d][r]
+			if d == halfD || r == 0 {
+				v = approxFloor
+			}
+			rowAcc += v
+			sat[pr+1][r+1] = sat[pr][r+1] + rowAcc
+		}
+	}
+	rectSum := func(r0, c0, r1, c1 int) float64 {
+		return sat[r1][c1] - sat[r0][c1] - sat[r1][c0] + sat[r0][c0]
+	}
+
+	detections := 0
+	for d := 0; d < numDopplerBins; d++ {
+		if d == halfD {
+			continue
+		}
+		pd := d + halfOd
+		dPrev := (d + numDopplerBins - 1) % numDopplerBins
+		dNext := (d + 1) % numDopplerBins
+		for r := 1; r < numRangeBins; r++ {
+			cutDb := rdPower[d][r]
+			rLo := maxInt(0, r-1)
+			rHi := minInt(numRangeBins-1, r+1)
+			isMax := true
+			for _, nd := range []int{dPrev, d, dNext} {
+				for nr := rLo; nr <= rHi; nr++ {
+					if nd == d && nr == r {
+						continue
+					}
+					if rdPower[nd][nr] > cutDb {
+						isMax = false
+						break
+					}
+				}
+				if !isMax {
+					break
+				}
+			}
+			if !isMax {
+				continue
+			}
+
+			or0, or1 := pd-halfOd, pd+halfOd+1
+			oc0, oc1 := maxInt(0, r-halfOr), minInt(numRangeBins, r+halfOr+1)
+			gr0, gr1 := pd-gd, pd+gd+1
+			gc0, gc1 := maxInt(0, r-gr), minInt(numRangeBins, r+gr+1)
+
+			nTrain := maxInt(1, (or1-or0)*(oc1-oc0)-(gr1-gr0)*(gc1-gc0))
+			trainSum := math.Max(1e-15, rectSum(or0, oc0, or1, oc1)-rectSum(gr0, gc0, gr1, gc1))
+			noiseMean := trainSum / float64(nTrain)
+			alpha := float64(nTrain) * (math.Pow(1e-5, -1.0/float64(nTrain)) - 1.0)
+			if lin[d][r] > alpha*noiseMean && 10.0*math.Log10(lin[d][r]/noiseMean) >= 11.0 {
+				detections++
+				if detections >= maxTargetsPerCpi {
+					return detections
+				}
+			}
+		}
+	}
+	return detections
+}
+
+func loadTrace(path string) (traceHeader, [][][][]complex64, []groundTruthFrame, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return traceHeader{}, nil, nil, err
@@ -161,12 +259,24 @@ func loadTrace(path string) (traceHeader, [][][][]complex64, []groundTruth, erro
 	}
 
 	echoes := make([][][][]complex64, hdr.NumCpis)
-	labels := make([]groundTruth, hdr.NumCpis)
+	frames := make([]groundTruthFrame, hdr.NumCpis)
 	rawFloats := make([]float32, hdr.NumRangeBins*2)
 
 	for cpi := 0; cpi < int(hdr.NumCpis); cpi++ {
-		if err := binary.Read(f, binary.LittleEndian, &labels[cpi]); err != nil {
-			return hdr, nil, nil, err
+		if hdr.Version >= 2 {
+			if err := binary.Read(f, binary.LittleEndian, &frames[cpi]); err != nil {
+				return hdr, nil, nil, err
+			}
+		} else {
+			var lbl groundTruthLabel
+			if err := binary.Read(f, binary.LittleEndian, &lbl); err != nil {
+				return hdr, nil, nil, err
+			}
+			frames[cpi].CpiIdx = uint32(cpi)
+			if lbl.TargetClass != 0 {
+				frames[cpi].NumTargets = 1
+				frames[cpi].Targets[0] = lbl
+			}
 		}
 		echoes[cpi] = make([][][]complex64, hdr.NumCells)
 		for cell := 0; cell < int(hdr.NumCells); cell++ {
@@ -183,10 +293,10 @@ func loadTrace(path string) (traceHeader, [][][][]complex64, []groundTruth, erro
 			}
 		}
 	}
-	return hdr, echoes, labels, nil
+	return hdr, echoes, frames, nil
 }
 
-func runGoBaseline(echoes [][][][]complex64, labels []groundTruth, numCells, commPerSensing int) benchResult {
+func runGoBaseline(echoes [][][][]complex64, numCells, commPerSensing, paceUs int) benchResult {
 	var memBefore, memAfter runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&memBefore)
@@ -213,7 +323,6 @@ func runGoBaseline(echoes [][][][]complex64, labels []groundTruth, numCells, com
 			cid := int(f.CellID) % numCells
 			cpiBufs[cid] = append(cpiBufs[cid], f.Taps)
 			if len(cpiBufs[cid]) == numDopplerBins {
-				// Idiomatic Go slice allocations per CPI (exercises GC)
 				rdPower := make([][]float32, numDopplerBins)
 				for d := 0; d < numDopplerBins; d++ {
 					rdPower[d] = make([]float32, numRangeBins)
@@ -242,29 +351,12 @@ func runGoBaseline(echoes [][][][]complex64, labels []groundTruth, numCells, com
 				cpiBufs[cid] = cpiBufs[cid][:0]
 				tCleave := time.Now().UnixNano()
 
-				// CA-CFAR peak detection
-				var sumDb float64
-				count := 0
-				peakDb := float32(-1e9)
-				for d := 0; d < numDopplerBins; d++ {
-					if d == half {
-						continue
-					}
-					for r := 1; r < numRangeBins; r++ {
-						v := rdPower[d][r]
-						sumDb += float64(v)
-						count++
-						if v > peakDb {
-							peakDb = v
-						}
-					}
-				}
-				snr := peakDb - float32(sumDb/float64(count))
+				nDet := detectCaCfar2D(rdPower)
 				tInfer := time.Now().UnixNano()
-				if snr >= 12.0 {
+				if nDet > 0 {
 					tEmit := time.Now().UnixNano()
 					mu.Lock()
-					alerts++
+					alerts += nDet
 					e2eNs = append(e2eNs, max64(1, tEmit-f.IngressNs))
 					cleaveNs = append(cleaveNs, max64(1, tCleave-f.IngressNs))
 					weftNs = append(weftNs, max64(1, tInfer-tCleave))
@@ -275,33 +367,49 @@ func runGoBaseline(echoes [][][][]complex64, labels []groundTruth, numCells, com
 		}
 	}()
 
-	for cpi := 0; cpi < len(echoes); cpi++ {
-		for sym := 0; sym < numDopplerBins; sym++ {
-			for cell := 0; cell < numCells; cell++ {
-				srcCell := cell % len(echoes[cpi])
-				for k := 0; k < commPerSensing; k++ {
-					payload := make([]byte, 64)
+	// Multi-producer concurrent goroutines (1 per cell) sending into shared channel.
+	var prodWg sync.WaitGroup
+	startNs := time.Now().UnixNano() + 2_000_000
+	paceNs := int64(paceUs) * 1000
+	for cell := 0; cell < numCells; cell++ {
+		prodWg.Add(1)
+		go func(c int) {
+			defer prodWg.Done()
+			var step int64
+			for cpi := 0; cpi < len(echoes); cpi++ {
+				srcCell := c % len(echoes[cpi])
+				for sym := 0; sym < numDopplerBins; sym++ {
+					if paceNs > 0 {
+						target := startNs + step*paceNs
+						for time.Now().UnixNano() < target {
+							runtime.Gosched()
+						}
+					}
+					step++
+					for k := 0; k < commPerSensing; k++ {
+						payload := make([]byte, 64)
+						ch <- radioFrame{
+							Kind:      0,
+							CellID:    uint16(c),
+							FrameSeq:  uint32(cpi*numDopplerBins + sym + k),
+							IngressNs: time.Now().UnixNano(),
+							Payload:   payload,
+						}
+					}
+					tapsCopy := make([]complex64, numRangeBins)
+					copy(tapsCopy, echoes[cpi][srcCell][sym])
 					ch <- radioFrame{
-						Kind:      0,
-						CellID:    uint16(cell),
-						FrameSeq:  uint32(cpi*numDopplerBins + sym + k),
+						Kind:      1,
+						CellID:    uint16(c),
+						FrameSeq:  uint32(cpi*numDopplerBins + sym),
 						IngressNs: time.Now().UnixNano(),
-						Payload:   payload,
+						Taps:      tapsCopy,
 					}
 				}
-				tapsCopy := make([]complex64, numRangeBins)
-				copy(tapsCopy, echoes[cpi][srcCell][sym])
-				ch <- radioFrame{
-					Kind:      1,
-					CellID:    uint16(cell),
-					FrameSeq:  uint32(cpi*numDopplerBins + sym),
-					IngressNs: time.Now().UnixNano(),
-					Taps:      tapsCopy,
-				}
 			}
-			time.Sleep(30 * time.Microsecond)
-		}
+		}(cell)
 	}
+	prodWg.Wait()
 	close(ch)
 	wg.Wait()
 
@@ -309,25 +417,9 @@ func runGoBaseline(echoes [][][][]complex64, labels []groundTruth, numCells, com
 	gcCycles := memAfter.NumGC - memBefore.NumGC
 	gcPauseUs := float64(memAfter.PauseTotalNs-memBefore.PauseTotalNs) / 1000.0
 
-	expected := 0
-	for _, l := range labels {
-		if l.TargetClass != 0 {
-			expected++
-		}
-	}
-	tp := minInt(alerts, expected)
-	fp := maxInt(0, alerts-expected)
-	fn := maxInt(0, expected-alerts)
-	prec := float64(tp) / float64(maxInt(1, tp+fp))
-	rec := float64(tp) / float64(maxInt(1, tp+fn))
-	f1 := 0.0
-	if prec+rec > 0 {
-		f1 = 2.0 * prec * rec / (prec + rec)
-	}
-
 	return benchResult{
 		System:           "GoSDF (goroutines+GC)",
-		InferenceBackend: "go-cfar-cpu",
+		InferenceBackend: "go-ca-cfar-2d",
 		NumCells:         numCells,
 		CpisPerCell:      len(echoes),
 		AlertsEmitted:    alerts,
@@ -335,9 +427,6 @@ func runGoBaseline(echoes [][][][]complex64, labels []groundTruth, numCells, com
 		StageCleave:      computeStats(cleaveNs),
 		StageWeft:        computeStats(weftNs),
 		StageEmit:        computeStats(emitNs),
-		Precision:        prec,
-		Recall:           rec,
-		F1:               f1,
 		NumGC:            gcCycles,
 		GcPauseTotalUs:   gcPauseUs,
 	}
@@ -441,23 +530,7 @@ func runGoStress(echoes [][][][]complex64, numCells, durationSecs, commPerSensin
 				}
 				cpiBufs[cid] = cpiBufs[cid][:0]
 
-				var sumDb float64
-				count := 0
-				peakDb := float32(-1e9)
-				for d := 0; d < numDopplerBins; d++ {
-					if d == half {
-						continue
-					}
-					for r := 1; r < numRangeBins; r++ {
-						v := rdPower[d][r]
-						sumDb += float64(v)
-						count++
-						if v > peakDb {
-							peakDb = v
-						}
-					}
-				}
-				if peakDb-float32(sumDb/float64(count)) >= 12.0 {
+				if detectCaCfar2D(rdPower) > 0 {
 					lat := max64(1, time.Now().UnixNano()-f.IngressNs)
 					mu.Lock()
 					winE2e = append(winE2e, lat)
@@ -530,16 +603,16 @@ func runGoStress(echoes [][][][]complex64, numCells, durationSecs, commPerSensin
 
 func main() {
 	cellsFlag := flag.String("cells", "1,2,4", "Comma-separated cell counts")
-	traceFlag := flag.String("trace", "sionna_rt_gen/traces/munich_sionna_4cell.bin", "Path to binary GLINTSDF trace")
+	traceFlag := flag.String("trace", "sionna_rt_gen/traces/munich_v2_4cell.bin", "Path to binary GLINTSDF trace")
 	commFlag := flag.Int("comm-per-sensing", 4, "Comm frames per sensing echo")
-	paceFlag := flag.Int("pace-us", 30, "Per-symbol pacing in microseconds")
+	paceFlag := flag.Int("pace-us", 35, "Per-symbol pacing in microseconds")
 	stressSecs := flag.Int("stress-secs", 0, "Sustained stability stress test seconds")
 	stressCells := flag.Int("stress-cells", 4, "Cells for stress test")
 	jsonOut := flag.String("json-out", "/tmp/go_baseline_results.json", "Output JSON report")
 	stressJsonOut := flag.String("stress-json-out", "/tmp/go_stability.json", "Output stability JSON report")
 	flag.Parse()
 
-	_, echoes, labels, err := loadTrace(*traceFlag)
+	_, echoes, _, err := loadTrace(*traceFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to load trace: %v\n", err)
 		os.Exit(1)
@@ -556,9 +629,9 @@ func main() {
 		return
 	}
 
-	fmt.Printf("%-26s %5s %6s %9s %9s %9s %8s %6s %6s\n",
-		"System", "Cells", "Alerts", "E2E P50", "E2E P99", "E2E P99.9", "Cleave50", "F1", "GCs")
-	fmt.Println(strings.Repeat("-", 96))
+	fmt.Printf("%-26s %5s %6s %9s %9s %9s %8s %6s\n",
+		"System", "Cells", "Alerts", "E2E P50", "E2E P99", "E2E P99.9", "Cleave50", "GCs")
+	fmt.Println(strings.Repeat("-", 88))
 
 	var results []benchResult
 	for _, s := range strings.Split(*cellsFlag, ",") {
@@ -566,11 +639,11 @@ func main() {
 		if err != nil || c <= 0 {
 			continue
 		}
-		r := runGoBaseline(echoes, labels, c, *commFlag)
+		r := runGoBaseline(echoes, c, *commFlag, *paceFlag)
 		results = append(results, r)
-		fmt.Printf("%-26s %5d %6d %7.1fus %7.1fus %7.1fus %6.1fus %6.3f %6d\n",
+		fmt.Printf("%-26s %5d %6d %7.1fus %7.1fus %7.1fus %6.1fus %6d\n",
 			r.System, r.NumCells, r.AlertsEmitted, r.E2E.P50Us, r.E2E.P99Us, r.E2E.P999Us,
-			r.StageCleave.P50Us, r.F1, r.NumGC)
+			r.StageCleave.P50Us, r.NumGC)
 	}
 
 	raw, _ := json.MarshalIndent(results, "", "  ")

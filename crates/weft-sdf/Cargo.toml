@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lints]
+workspace = true
+
 [dependencies]
 glint-proto.workspace = true
 crossbeam-channel.workspace = true
@@ -11,3 +14,10 @@ core_affinity.workspace = true
 ort.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "fusion_bench"
+harness = false

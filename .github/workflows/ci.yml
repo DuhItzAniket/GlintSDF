@@ -1,4 +1,4 @@
-name: GlintSDF CI
+name: GlintSDF CI & Security Gate
 
 on:
   push:
@@ -14,16 +14,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install protobuf-compiler for tonic gRPC codegen
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Lint workspace with Clippy (zero warnings)
+      - name: Lint workspace with Clippy (zero warnings, #![forbid(unsafe_code)])
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Run workspace unit & integration tests (incl. zero-alloc DSP & comm-spike isolation)
+      - name: Run workspace unit & integration tests (0-alloc DSP, 2D CA-CFAR, EKF, gRPC, UDP)
         run: cargo test --workspace
+      - name: Verify criterion microbenchmarks compile
+        run: cargo bench --workspace --no-run
       - name: Build release workspace
         run: cargo build --workspace --release
+
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: RustSec cargo-audit check
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify #![forbid(unsafe_code)] in all production crate roots
+        run: |
+          for f in crates/glint-proto/src/lib.rs crates/cleave-sdf/src/lib.rs crates/weft-sdf/src/lib.rs crates/glint-exposure/src/lib.rs crates/glint-exposure/src/main.rs crates/glint-bench/src/main.rs; do
+            grep -q '#!\[forbid(unsafe_code)\]' "$f" || { echo "Missing #![forbid(unsafe_code)] in $f"; exit 1; }
+          done
 
   go-baseline-verify:
     runs-on: ubuntu-latest
@@ -43,9 +61,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Python dependencies
-        run: pip install numpy onnx onnxruntime
-      - name: Generate synthetic 4-cell ISAC CIR trace
-        run: python3 sionna_rt_gen/generate_isac_scene.py --mode synthetic --cells 4 --cpis 40 --out sionna_rt_gen/traces/ci_4cell.bin
-      - name: Train & verify Range-Invariant DopplerNet ONNX model
-        run: python3 sionna_rt_gen/train_export_onnx.py --trace sionna_rt_gen/traces/ci_4cell.bin --out sionna_rt_gen/models/ci_model.onnx --epochs 150
+      - name: Install Python dependencies & pip-audit
+        run: pip install numpy onnx onnxruntime pip-audit
+      - name: Audit Python dependencies for known CVEs
+        run: pip-audit --desc=off
+      - name: Generate v2 multi-target Munich & Etoile traces
+        run: |
+          python3 sionna_rt_gen/generate_isac_scene.py --mode synthetic --scene munich --cells 4 --cpis 40 --out sionna_rt_gen/traces/ci_munich.bin
+          python3 sionna_rt_gen/generate_isac_scene.py --mode synthetic --scene etoile --cells 4 --cpis 24 --seed 99 --out sionna_rt_gen/traces/ci_etoile.bin
+      - name: Train & verify 16x16 2D Micro-Doppler CNN ONNX model (cross-scene)
+        run: python3 sionna_rt_gen/train_export_onnx.py --trace sionna_rt_gen/traces/ci_munich.bin --test-trace sionna_rt_gen/traces/ci_etoile.bin --out sionna_rt_gen/models/ci_model.onnx --epochs 20

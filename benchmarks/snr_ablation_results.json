@@ -1,0 +1,667 @@
+[
+  {
+    "snr_db": -5,
+    "cfar": {
+      "system": "GlintSDF (lock-free+CFAR)",
+      "inference_backend": "ca-cfar-2d-sat-cpu",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 0,
+      "e2e": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_cleave": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_weft": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_emit": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "class_accuracy": 0.0,
+      "ospa_m": 3.7,
+      "mota": 0.0,
+      "motp_m": 0.0,
+      "id_switches": 0,
+      "pos_rmse_m": 0.0,
+      "range_rmse_m": 0.0,
+      "vel_rmse_mps": 0.0
+    },
+    "ort": {
+      "system": "GlintSDF (lock-free+ORT)",
+      "inference_backend": "ort-microdoppler-cnn-16x16",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 0,
+      "e2e": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_cleave": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_weft": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_emit": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "class_accuracy": 0.0,
+      "ospa_m": 3.7,
+      "mota": 0.0,
+      "motp_m": 0.0,
+      "id_switches": 0,
+      "pos_rmse_m": 0.0,
+      "range_rmse_m": 0.0,
+      "vel_rmse_mps": 0.0
+    }
+  },
+  {
+    "snr_db": 0,
+    "cfar": {
+      "system": "GlintSDF (lock-free+CFAR)",
+      "inference_backend": "ca-cfar-2d-sat-cpu",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 0,
+      "e2e": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_cleave": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_weft": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_emit": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "class_accuracy": 0.0,
+      "ospa_m": 3.7,
+      "mota": 0.0,
+      "motp_m": 0.0,
+      "id_switches": 0,
+      "pos_rmse_m": 0.0,
+      "range_rmse_m": 0.0,
+      "vel_rmse_mps": 0.0
+    },
+    "ort": {
+      "system": "GlintSDF (lock-free+ORT)",
+      "inference_backend": "ort-microdoppler-cnn-16x16",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 0,
+      "e2e": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_cleave": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_weft": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_emit": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "class_accuracy": 0.0,
+      "ospa_m": 3.7,
+      "mota": 0.0,
+      "motp_m": 0.0,
+      "id_switches": 0,
+      "pos_rmse_m": 0.0,
+      "range_rmse_m": 0.0,
+      "vel_rmse_mps": 0.0
+    }
+  },
+  {
+    "snr_db": 5,
+    "cfar": {
+      "system": "GlintSDF (lock-free+CFAR)",
+      "inference_backend": "ca-cfar-2d-sat-cpu",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 0,
+      "e2e": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_cleave": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_weft": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_emit": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "class_accuracy": 0.0,
+      "ospa_m": 3.7,
+      "mota": 0.0,
+      "motp_m": 0.0,
+      "id_switches": 0,
+      "pos_rmse_m": 0.0,
+      "range_rmse_m": 0.0,
+      "vel_rmse_mps": 0.0
+    },
+    "ort": {
+      "system": "GlintSDF (lock-free+ORT)",
+      "inference_backend": "ort-microdoppler-cnn-16x16",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 0,
+      "e2e": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_cleave": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_weft": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "stage_emit": {
+        "p50_us": 0.0,
+        "p99_us": 0.0,
+        "p999_us": 0.0,
+        "mean_us": 0.0
+      },
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "class_accuracy": 0.0,
+      "ospa_m": 3.7,
+      "mota": 0.0,
+      "motp_m": 0.0,
+      "id_switches": 0,
+      "pos_rmse_m": 0.0,
+      "range_rmse_m": 0.0,
+      "vel_rmse_mps": 0.0
+    }
+  },
+  {
+    "snr_db": 10,
+    "cfar": {
+      "system": "GlintSDF (lock-free+CFAR)",
+      "inference_backend": "ca-cfar-2d-sat-cpu",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 20,
+      "e2e": {
+        "p50_us": 13623.295,
+        "p99_us": 16277.503,
+        "p999_us": 16277.503,
+        "mean_us": 13439.8976
+      },
+      "stage_cleave": {
+        "p50_us": 953.343,
+        "p99_us": 3166.207,
+        "p999_us": 3166.207,
+        "mean_us": 1223.5264000000002
+      },
+      "stage_weft": {
+        "p50_us": 12517.375,
+        "p99_us": 15605.759,
+        "p999_us": 15605.759,
+        "mean_us": 12212.172799999998
+      },
+      "stage_emit": {
+        "p50_us": 1.18,
+        "p99_us": 70.463,
+        "p999_us": 70.463,
+        "mean_us": 4.867649999999999
+      },
+      "precision": 0.6,
+      "recall": 0.037037037037037035,
+      "f1": 0.0697674418604651,
+      "class_accuracy": 0.16666666666666666,
+      "ospa_m": 3.579617978835043,
+      "mota": -0.0030864197530864335,
+      "motp_m": 0.7109097832056196,
+      "id_switches": 5,
+      "pos_rmse_m": 1.4614168813698496,
+      "range_rmse_m": 1.3642810576997664,
+      "vel_rmse_mps": 4.207345462287229
+    },
+    "ort": {
+      "system": "GlintSDF (lock-free+ORT)",
+      "inference_backend": "ort-microdoppler-cnn-16x16",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 22,
+      "e2e": {
+        "p50_us": 19955.711,
+        "p99_us": 24477.695,
+        "p999_us": 24477.695,
+        "mean_us": 18935.994181818183
+      },
+      "stage_cleave": {
+        "p50_us": 334.335,
+        "p99_us": 2203.647,
+        "p999_us": 2203.647,
+        "mean_us": 659.1898181818182
+      },
+      "stage_weft": {
+        "p50_us": 18874.367,
+        "p99_us": 24281.087,
+        "p999_us": 24281.087,
+        "mean_us": 18269.463272727273
+      },
+      "stage_emit": {
+        "p50_us": 1.979,
+        "p99_us": 75.007,
+        "p999_us": 75.007,
+        "mean_us": 5.599772727272727
+      },
+      "precision": 0.5454545454545454,
+      "recall": 0.037037037037037035,
+      "f1": 0.06936416184971099,
+      "class_accuracy": 0.9166666666666666,
+      "ospa_m": 3.57600335533875,
+      "mota": -0.012345679012345734,
+      "motp_m": 0.44569744410235185,
+      "id_switches": 6,
+      "pos_rmse_m": 1.1069938876239227,
+      "range_rmse_m": 0.9754772387901481,
+      "vel_rmse_mps": 4.145552983649936
+    }
+  },
+  {
+    "snr_db": 15,
+    "cfar": {
+      "system": "GlintSDF (lock-free+CFAR)",
+      "inference_backend": "ca-cfar-2d-sat-cpu",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 99,
+      "e2e": {
+        "p50_us": 13615.103,
+        "p99_us": 18038.783,
+        "p999_us": 18038.783,
+        "mean_us": 12582.394828282833
+      },
+      "stage_cleave": {
+        "p50_us": 1199.103,
+        "p99_us": 4001.791,
+        "p999_us": 4001.791,
+        "mean_us": 1352.5275151515152
+      },
+      "stage_weft": {
+        "p50_us": 12328.959,
+        "p99_us": 17448.959,
+        "p999_us": 17448.959,
+        "mean_us": 11227.08428282828
+      },
+      "stage_emit": {
+        "p50_us": 1.503,
+        "p99_us": 73.151,
+        "p999_us": 73.151,
+        "mean_us": 2.7947979797979796
+      },
+      "precision": 0.5757575757575758,
+      "recall": 0.17592592592592593,
+      "f1": 0.2695035460992908,
+      "class_accuracy": 0.38596491228070173,
+      "ospa_m": 3.194730089461373,
+      "mota": -0.012345679012345734,
+      "motp_m": 0.9357318068503835,
+      "id_switches": 19,
+      "pos_rmse_m": 1.51074263709278,
+      "range_rmse_m": 1.3838863824729055,
+      "vel_rmse_mps": 3.3168678468242305
+    },
+    "ort": {
+      "system": "GlintSDF (lock-free+ORT)",
+      "inference_backend": "ort-microdoppler-cnn-16x16",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 70,
+      "e2e": {
+        "p50_us": 41156.607,
+        "p99_us": 46759.935,
+        "p999_us": 46759.935,
+        "mean_us": 31170.325942857147
+      },
+      "stage_cleave": {
+        "p50_us": 1100.799,
+        "p99_us": 4251.647,
+        "p999_us": 4251.647,
+        "mean_us": 1267.502857142857
+      },
+      "stage_weft": {
+        "p50_us": 39092.223,
+        "p99_us": 45416.447,
+        "p999_us": 45416.447,
+        "mean_us": 29899.084800000004
+      },
+      "stage_emit": {
+        "p50_us": 1.801,
+        "p99_us": 67.967,
+        "p999_us": 67.967,
+        "mean_us": 3.353228571428571
+      },
+      "precision": 0.5714285714285714,
+      "recall": 0.12345679012345678,
+      "f1": 0.20304568527918782,
+      "class_accuracy": 0.875,
+      "ospa_m": 3.3131597025034023,
+      "mota": -0.0185185185185186,
+      "motp_m": 0.7809902701181753,
+      "id_switches": 16,
+      "pos_rmse_m": 1.4216537637054187,
+      "range_rmse_m": 1.3622596751211014,
+      "vel_rmse_mps": 3.3208476972536554
+    }
+  },
+  {
+    "snr_db": 20,
+    "cfar": {
+      "system": "GlintSDF (lock-free+CFAR)",
+      "inference_backend": "ca-cfar-2d-sat-cpu",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 140,
+      "e2e": {
+        "p50_us": 10756.095,
+        "p99_us": 21217.279,
+        "p999_us": 21217.279,
+        "mean_us": 11533.2096
+      },
+      "stage_cleave": {
+        "p50_us": 1139.711,
+        "p99_us": 3291.135,
+        "p999_us": 3291.135,
+        "mean_us": 1217.823771428571
+      },
+      "stage_weft": {
+        "p50_us": 9273.343,
+        "p99_us": 19562.495,
+        "p999_us": 19939.327,
+        "mean_us": 10290.739199999996
+      },
+      "stage_emit": {
+        "p50_us": 2.097,
+        "p99_us": 1334.271,
+        "p999_us": 1334.271,
+        "mean_us": 24.508764285714285
+      },
+      "precision": 0.65,
+      "recall": 0.2808641975308642,
+      "f1": 0.3922413793103448,
+      "class_accuracy": 0.5604395604395604,
+      "ospa_m": 2.89140362615057,
+      "mota": 0.02777777777777779,
+      "motp_m": 0.6942728796366002,
+      "id_switches": 33,
+      "pos_rmse_m": 1.2276946175895325,
+      "range_rmse_m": 0.8676174246007333,
+      "vel_rmse_mps": 3.295446701558853
+    },
+    "ort": {
+      "system": "GlintSDF (lock-free+ORT)",
+      "inference_backend": "ort-microdoppler-cnn-16x16",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 166,
+      "e2e": {
+        "p50_us": 33947.647,
+        "p99_us": 54788.095,
+        "p999_us": 54788.095,
+        "mean_us": 28389.669012048194
+      },
+      "stage_cleave": {
+        "p50_us": 948.223,
+        "p99_us": 2985.983,
+        "p999_us": 2985.983,
+        "mean_us": 1016.1088192771084
+      },
+      "stage_weft": {
+        "p50_us": 32587.775,
+        "p99_us": 53903.359,
+        "p999_us": 54624.255,
+        "mean_us": 27366.763180722883
+      },
+      "stage_emit": {
+        "p50_us": 2.461,
+        "p99_us": 67.519,
+        "p999_us": 343.039,
+        "mean_us": 5.985783132530122
+      },
+      "precision": 0.6746987951807228,
+      "recall": 0.345679012345679,
+      "f1": 0.45714285714285713,
+      "class_accuracy": 0.8928571428571429,
+      "ospa_m": 2.6487261071951855,
+      "mota": 0.06172839506172845,
+      "motp_m": 0.5558643628814696,
+      "id_switches": 38,
+      "pos_rmse_m": 1.0092580606747725,
+      "range_rmse_m": 0.6542744798279593,
+      "vel_rmse_mps": 3.2638607677404683
+    }
+  },
+  {
+    "snr_db": 25,
+    "cfar": {
+      "system": "GlintSDF (lock-free+CFAR)",
+      "inference_backend": "ca-cfar-2d-sat-cpu",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 210,
+      "e2e": {
+        "p50_us": 26771.455,
+        "p99_us": 32325.631,
+        "p999_us": 32735.231,
+        "mean_us": 22684.957257142854
+      },
+      "stage_cleave": {
+        "p50_us": 1153.023,
+        "p99_us": 4028.415,
+        "p999_us": 4028.415,
+        "mean_us": 1247.47900952381
+      },
+      "stage_weft": {
+        "p50_us": 25624.575,
+        "p99_us": 30998.527,
+        "p999_us": 31522.815,
+        "mean_us": 21427.477028571426
+      },
+      "stage_emit": {
+        "p50_us": 2.635,
+        "p99_us": 292.863,
+        "p999_us": 331.519,
+        "mean_us": 10.08395238095238
+      },
+      "precision": 0.7619047619047619,
+      "recall": 0.49382716049382713,
+      "f1": 0.599250936329588,
+      "class_accuracy": 0.63125,
+      "ospa_m": 2.208849079838692,
+      "mota": 0.25617283950617287,
+      "motp_m": 0.3637905868758176,
+      "id_switches": 27,
+      "pos_rmse_m": 0.7742402815594623,
+      "range_rmse_m": 0.5375092728653884,
+      "vel_rmse_mps": 2.1521599223720087
+    },
+    "ort": {
+      "system": "GlintSDF (lock-free+ORT)",
+      "inference_backend": "ort-microdoppler-cnn-16x16",
+      "num_cells": 4,
+      "cpis_per_cell": 120,
+      "comm_frames_sent": 61440,
+      "comm_frames_dropped": 0,
+      "sensing_echoes_sent": 15360,
+      "sensing_dropped_oldest": 0,
+      "alerts_emitted": 223,
+      "e2e": {
+        "p50_us": 55836.671,
+        "p99_us": 70057.983,
+        "p999_us": 71106.559,
+        "mean_us": 48179.172448430494
+      },
+      "stage_cleave": {
+        "p50_us": 946.687,
+        "p99_us": 3704.831,
+        "p999_us": 4222.975,
+        "mean_us": 1141.8725022421527
+      },
+      "stage_weft": {
+        "p50_us": 53936.127,
+        "p99_us": 69730.303,
+        "p999_us": 70975.487,
+        "mean_us": 47005.83834977579
+      },
+      "stage_emit": {
+        "p50_us": 3.059,
+        "p99_us": 863.231,
+        "p999_us": 864.255,
+        "mean_us": 30.171390134529148
+      },
+      "precision": 0.7488789237668162,
+      "recall": 0.5154320987654321,
+      "f1": 0.6106032906764168,
+      "class_accuracy": 0.9461077844311377,
+      "ospa_m": 2.143017421467939,
+      "mota": 0.24382716049382713,
+      "motp_m": 0.34999334602381765,
+      "id_switches": 32,
+      "pos_rmse_m": 0.7640367852308093,
+      "range_rmse_m": 0.5096545561094579,
+      "vel_rmse_mps": 2.071723473724321
+    }
+  }
+]

@@ -10,3 +10,4 @@ sionna_rt_gen/models/*.onnx
 *.csv
 .DS_Store
 baselines/go_sdf_baseline/glintsdf-go-baseline
+benchmarks/figures/

@@ -1,0 +1,110 @@
+[
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 1,
+    "rss_mb": 30.7109375,
+    "alerts_in_window": 144,
+    "p50_us": 1477.129,
+    "p99_us": 2900.549,
+    "gc_cycles": 0
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 2,
+    "rss_mb": 33.69140625,
+    "alerts_in_window": 125,
+    "p50_us": 1634.162,
+    "p99_us": 3403.659,
+    "gc_cycles": 1
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 3,
+    "rss_mb": 34.10546875,
+    "alerts_in_window": 154,
+    "p50_us": 1648.421,
+    "p99_us": 4651.63,
+    "gc_cycles": 2
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 4,
+    "rss_mb": 34.1875,
+    "alerts_in_window": 153,
+    "p50_us": 1604.128,
+    "p99_us": 3521.055,
+    "gc_cycles": 3
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 5,
+    "rss_mb": 34.1875,
+    "alerts_in_window": 132,
+    "p50_us": 1623.671,
+    "p99_us": 3886.726,
+    "gc_cycles": 3
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 6,
+    "rss_mb": 34.58984375,
+    "alerts_in_window": 120,
+    "p50_us": 1631.169,
+    "p99_us": 2820.168,
+    "gc_cycles": 4
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 7,
+    "rss_mb": 34.59375,
+    "alerts_in_window": 134,
+    "p50_us": 1465.473,
+    "p99_us": 3089.446,
+    "gc_cycles": 5
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 8,
+    "rss_mb": 34.6953125,
+    "alerts_in_window": 146,
+    "p50_us": 1622.017,
+    "p99_us": 2751.205,
+    "gc_cycles": 6
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 9,
+    "rss_mb": 34.71875,
+    "alerts_in_window": 147,
+    "p50_us": 1572.181,
+    "p99_us": 2816.097,
+    "gc_cycles": 6
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 10,
+    "rss_mb": 36.12109375,
+    "alerts_in_window": 152,
+    "p50_us": 1613.389,
+    "p99_us": 2859.195,
+    "gc_cycles": 7
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 11,
+    "rss_mb": 36.16796875,
+    "alerts_in_window": 147,
+    "p50_us": 1582.182,
+    "p99_us": 3471.439,
+    "gc_cycles": 8
+  },
+  {
+    "system": "GoSDF (Goroutines+GC)",
+    "elapsed_s": 12,
+    "rss_mb": 36.171875,
+    "alerts_in_window": 150,
+    "p50_us": 1607.936,
+    "p99_us": 3117.413,
+    "gc_cycles": 9
+  }
+]

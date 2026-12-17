@@ -1,0 +1,370 @@
+[
+  {
+    "system": "GlintSDF (lock-free+CFAR)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 1,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 30720,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 7680,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 426,
+    "e2e": {
+      "p50_us": 247.551,
+      "p99_us": 2256.895,
+      "p999_us": 3805.183,
+      "mean_us": 536.6565258215966
+    },
+    "stage_cleave": {
+      "p50_us": 74.623,
+      "p99_us": 868.351,
+      "p999_us": 1805.311,
+      "mean_us": 112.21164319248825
+    },
+    "stage_weft": {
+      "p50_us": 163.967,
+      "p99_us": 2154.495,
+      "p999_us": 3692.543,
+      "mean_us": 422.01029107981236
+    },
+    "stage_emit": {
+      "p50_us": 2.207,
+      "p99_us": 4.979,
+      "p999_us": 7.587,
+      "mean_us": 2.417300469483571
+    },
+    "precision": 0.7018779342723005,
+    "recall": 0.46141975308641975,
+    "f1": 0.5567970204841713,
+    "class_accuracy": 0.3377926421404682,
+    "ospa_m": 2.716324783945862,
+    "mota": 0.20679012345679015,
+    "motp_m": 1.636811540481831,
+    "id_switches": 38,
+    "pos_rmse_m": 2.087496855933669,
+    "range_rmse_m": 0.772316487819902,
+    "vel_rmse_mps": 4.422103584605867
+  },
+  {
+    "system": "MutexBaseline (locked+alloc)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 1,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 30720,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 7680,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 409,
+    "e2e": {
+      "p50_us": 167.935,
+      "p99_us": 1947.647,
+      "p999_us": 2092.031,
+      "mean_us": 406.5123520782395
+    },
+    "stage_cleave": {
+      "p50_us": 54.495,
+      "p99_us": 160.767,
+      "p999_us": 972.287,
+      "mean_us": 65.10075305623472
+    },
+    "stage_weft": {
+      "p50_us": 108.799,
+      "p99_us": 1892.351,
+      "p999_us": 2029.567,
+      "mean_us": 339.13944254278715
+    },
+    "stage_emit": {
+      "p50_us": 1.946,
+      "p99_us": 4.215,
+      "p999_us": 59.199,
+      "mean_us": 2.272066014669928
+    },
+    "precision": 0.7237163814180929,
+    "recall": 0.4567901234567901,
+    "f1": 0.5600756859035004,
+    "class_accuracy": 0.34121621621621623,
+    "ospa_m": 2.7124288591623844,
+    "mota": 0.23611111111111116,
+    "motp_m": 1.6044620818276578,
+    "id_switches": 30,
+    "pos_rmse_m": 2.0445717349249524,
+    "range_rmse_m": 0.6413898823638511,
+    "vel_rmse_mps": 4.302395984394022
+  },
+  {
+    "system": "GlintSDF (lock-free+CFAR)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 2,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 61440,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 15360,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 305,
+    "e2e": {
+      "p50_us": 502.527,
+      "p99_us": 5599.231,
+      "p999_us": 6602.751,
+      "mean_us": 1013.4200655737706
+    },
+    "stage_cleave": {
+      "p50_us": 53.439,
+      "p99_us": 87.359,
+      "p999_us": 131.967,
+      "mean_us": 55.62418360655737
+    },
+    "stage_weft": {
+      "p50_us": 440.063,
+      "p99_us": 5545.983,
+      "p999_us": 6545.407,
+      "mean_us": 954.595462295082
+    },
+    "stage_emit": {
+      "p50_us": 2.165,
+      "p99_us": 44.895,
+      "p999_us": 70.079,
+      "mean_us": 3.236747540983606
+    },
+    "precision": 0.6754098360655738,
+    "recall": 0.31790123456790126,
+    "f1": 0.4323189926547744,
+    "class_accuracy": 0.35436893203883496,
+    "ospa_m": 3.054089035614757,
+    "mota": 0.08179012345679015,
+    "motp_m": 1.743624407494103,
+    "id_switches": 54,
+    "pos_rmse_m": 2.0906464916369476,
+    "range_rmse_m": 1.5497532315607978,
+    "vel_rmse_mps": 6.196865315914897
+  },
+  {
+    "system": "MutexBaseline (locked+alloc)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 2,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 61440,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 15360,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 285,
+    "e2e": {
+      "p50_us": 350.719,
+      "p99_us": 2197.503,
+      "p999_us": 3794.943,
+      "mean_us": 790.0811228070173
+    },
+    "stage_cleave": {
+      "p50_us": 217.215,
+      "p99_us": 741.887,
+      "p999_us": 1865.727,
+      "mean_us": 246.90952982456136
+    },
+    "stage_weft": {
+      "p50_us": 110.015,
+      "p99_us": 1977.343,
+      "p999_us": 3545.087,
+      "mean_us": 540.6913122807017
+    },
+    "stage_emit": {
+      "p50_us": 2.042,
+      "p99_us": 15.719,
+      "p999_us": 33.983,
+      "mean_us": 2.4891473684210537
+    },
+    "precision": 0.6701754385964912,
+    "recall": 0.29475308641975306,
+    "f1": 0.40943193997856375,
+    "class_accuracy": 0.38219895287958117,
+    "ospa_m": 3.135043590162624,
+    "mota": 0.0771604938271605,
+    "motp_m": 1.83524019269288,
+    "id_switches": 47,
+    "pos_rmse_m": 2.1411203021976486,
+    "range_rmse_m": 1.6697266443839478,
+    "vel_rmse_mps": 6.373075394809419
+  },
+  {
+    "system": "GlintSDF (lock-free+CFAR)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 4,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 122880,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 30720,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 426,
+    "e2e": {
+      "p50_us": 769.535,
+      "p99_us": 2772.991,
+      "p999_us": 3043.327,
+      "mean_us": 1241.2223098591548
+    },
+    "stage_cleave": {
+      "p50_us": 187.903,
+      "p99_us": 870.911,
+      "p999_us": 1690.623,
+      "mean_us": 251.6407887323944
+    },
+    "stage_weft": {
+      "p50_us": 593.919,
+      "p99_us": 2580.479,
+      "p999_us": 2639.871,
+      "mean_us": 986.2422535211273
+    },
+    "stage_emit": {
+      "p50_us": 2.785,
+      "p99_us": 34.143,
+      "p999_us": 47.551,
+      "mean_us": 3.3625985915492977
+    },
+    "precision": 0.7230046948356808,
+    "recall": 0.47530864197530864,
+    "f1": 0.5735567970204841,
+    "class_accuracy": 0.577922077922078,
+    "ospa_m": 2.228263629070954,
+    "mota": 0.1635802469135802,
+    "motp_m": 0.4360097239728598,
+    "id_switches": 84,
+    "pos_rmse_m": 0.9070685365944972,
+    "range_rmse_m": 0.6256780084476318,
+    "vel_rmse_mps": 3.26202713485163
+  },
+  {
+    "system": "MutexBaseline (locked+alloc)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 4,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 122880,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 30720,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 406,
+    "e2e": {
+      "p50_us": 1361.919,
+      "p99_us": 4870.143,
+      "p999_us": 6938.623,
+      "mean_us": 1536.4710147783244
+    },
+    "stage_cleave": {
+      "p50_us": 565.759,
+      "p99_us": 2627.583,
+      "p999_us": 3055.615,
+      "mean_us": 839.0144630541873
+    },
+    "stage_weft": {
+      "p50_us": 223.359,
+      "p99_us": 2279.423,
+      "p999_us": 6393.855,
+      "mean_us": 693.8032709359604
+    },
+    "stage_emit": {
+      "p50_us": 3.071,
+      "p99_us": 8.263,
+      "p999_us": 31.951,
+      "mean_us": 3.653677339901479
+    },
+    "precision": 0.7241379310344828,
+    "recall": 0.4537037037037037,
+    "f1": 0.5578747628083491,
+    "class_accuracy": 0.5918367346938775,
+    "ospa_m": 2.298674694173115,
+    "mota": 0.1635802469135802,
+    "motp_m": 0.4718745545961681,
+    "id_switches": 76,
+    "pos_rmse_m": 0.9459345862257015,
+    "range_rmse_m": 0.6164271985895229,
+    "vel_rmse_mps": 3.3804129409208676
+  },
+  {
+    "system": "GlintSDF (lock-free+CFAR)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 8,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 245760,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 61440,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 258,
+    "e2e": {
+      "p50_us": 3872.767,
+      "p99_us": 8904.703,
+      "p999_us": 11091.967,
+      "mean_us": 4028.8009922480624
+    },
+    "stage_cleave": {
+      "p50_us": 221.567,
+      "p99_us": 1004.543,
+      "p999_us": 1575.935,
+      "mean_us": 283.68186046511624
+    },
+    "stage_weft": {
+      "p50_us": 3659.775,
+      "p99_us": 8462.335,
+      "p999_us": 10895.359,
+      "mean_us": 3739.383069767443
+    },
+    "stage_emit": {
+      "p50_us": 2.527,
+      "p99_us": 202.495,
+      "p999_us": 202.623,
+      "mean_us": 5.935321705426356
+    },
+    "precision": 0.35658914728682173,
+    "recall": 0.1419753086419753,
+    "f1": 0.2030905077262693,
+    "class_accuracy": 0.5978260869565217,
+    "ospa_m": 3.367699066279213,
+    "mota": -0.19444444444444442,
+    "motp_m": 1.2797179623237824,
+    "id_switches": 52,
+    "pos_rmse_m": 1.6670714191139195,
+    "range_rmse_m": 1.4331173458442052,
+    "vel_rmse_mps": 6.50055630191767
+  },
+  {
+    "system": "MutexBaseline (locked+alloc)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 8,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 245760,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 61440,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 406,
+    "e2e": {
+      "p50_us": 766.463,
+      "p99_us": 79495.167,
+      "p999_us": 81723.391,
+      "mean_us": 9128.052019704433
+    },
+    "stage_cleave": {
+      "p50_us": 556.031,
+      "p99_us": 79364.095,
+      "p999_us": 80347.135,
+      "mean_us": 8498.807487684728
+    },
+    "stage_weft": {
+      "p50_us": 121.855,
+      "p99_us": 2277.375,
+      "p999_us": 2658.303,
+      "mean_us": 626.1239802955663
+    },
+    "stage_emit": {
+      "p50_us": 2.879,
+      "p99_us": 6.895,
+      "p999_us": 42.335,
+      "mean_us": 3.194123152709356
+    },
+    "precision": 0.7241379310344828,
+    "recall": 0.4537037037037037,
+    "f1": 0.5578747628083491,
+    "class_accuracy": 0.5918367346938775,
+    "ospa_m": 2.298674694173115,
+    "mota": 0.1635802469135802,
+    "motp_m": 0.4718745545961681,
+    "id_switches": 76,
+    "pos_rmse_m": 0.9459345862257015,
+    "range_rmse_m": 0.6164271985895229,
+    "vel_rmse_mps": 3.3804129409208676
+  }
+]

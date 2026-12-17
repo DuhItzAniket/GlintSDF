@@ -1,0 +1,110 @@
+[
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 1,
+    "rss_mb": 73.4,
+    "alerts_in_window": 414,
+    "p50_us": 2018.69,
+    "p99_us": 6930.62,
+    "gc_collections": 8
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 2,
+    "rss_mb": 73.48,
+    "alerts_in_window": 386,
+    "p50_us": 1965.66,
+    "p99_us": 10092.26,
+    "gc_collections": 594
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 3,
+    "rss_mb": 73.5,
+    "alerts_in_window": 394,
+    "p50_us": 2029.24,
+    "p99_us": 6308.29,
+    "gc_collections": 335
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 4,
+    "rss_mb": 73.54,
+    "alerts_in_window": 413,
+    "p50_us": 2042.55,
+    "p99_us": 6281.06,
+    "gc_collections": 106
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 5,
+    "rss_mb": 73.56,
+    "alerts_in_window": 424,
+    "p50_us": 2010.11,
+    "p99_us": 5834.31,
+    "gc_collections": 585
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 6,
+    "rss_mb": 73.56,
+    "alerts_in_window": 409,
+    "p50_us": 1976.15,
+    "p99_us": 6070.91,
+    "gc_collections": 622
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 7,
+    "rss_mb": 73.57,
+    "alerts_in_window": 440,
+    "p50_us": 1864.49,
+    "p99_us": 5863.12,
+    "gc_collections": 625
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 8,
+    "rss_mb": 73.59,
+    "alerts_in_window": 413,
+    "p50_us": 2067.4,
+    "p99_us": 6052.75,
+    "gc_collections": 46
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 9,
+    "rss_mb": 75.07,
+    "alerts_in_window": 443,
+    "p50_us": 1903.25,
+    "p99_us": 5979.84,
+    "gc_collections": 49
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 10,
+    "rss_mb": 75.54,
+    "alerts_in_window": 416,
+    "p50_us": 2082.98,
+    "p99_us": 8833.41,
+    "gc_collections": 290
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 11,
+    "rss_mb": 75.54,
+    "alerts_in_window": 425,
+    "p50_us": 1988.43,
+    "p99_us": 5789.37,
+    "gc_collections": 291
+  },
+  {
+    "system": "PythonSDF (Queue+NumPy+ORT)",
+    "elapsed_s": 12,
+    "rss_mb": 75.54,
+    "alerts_in_window": 404,
+    "p50_us": 2052.95,
+    "p99_us": 6114.56,
+    "gc_collections": 292
+  }
+]

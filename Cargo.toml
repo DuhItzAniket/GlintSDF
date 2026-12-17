@@ -9,15 +9,19 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.2"
+version = "1.0.0"
 edition = "2021"
 license = "Apache-2.0"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
 
 [workspace.dependencies]
 glint-proto = { path = "crates/glint-proto" }
 cleave-sdf = { path = "crates/cleave-sdf" }
 weft-sdf = { path = "crates/weft-sdf" }
 
+bytemuck = { version = "1.21", features = ["derive", "min_const_generics"] }
 quanta = "0.12"
 rtrb = "0.3"
 crossbeam-channel = "0.5"
@@ -32,7 +36,12 @@ thiserror = "2.0"
 tracing = "0.1"
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dynamic"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "net", "time"] }
+tokio-stream = "0.1"
 axum = { version = "0.8", features = ["ws"] }
+tonic = "0.12"
+tonic-build = "0.12"
+prost = "0.13"
+criterion = "0.5"
 
 [profile.release]
 opt-level = 3

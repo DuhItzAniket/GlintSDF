@@ -1,0 +1,186 @@
+[
+  {
+    "system": "GlintSDF (lock-free+ORT)",
+    "inference_backend": "ort-microdoppler-cnn-16x16",
+    "num_cells": 1,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 30720,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 7680,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 426,
+    "e2e": {
+      "p50_us": 327.167,
+      "p99_us": 2267.135,
+      "p999_us": 3860.479,
+      "mean_us": 625.3123004694834
+    },
+    "stage_cleave": {
+      "p50_us": 73.407,
+      "p99_us": 1528.831,
+      "p999_us": 2021.375,
+      "mean_us": 107.86591549295781
+    },
+    "stage_weft": {
+      "p50_us": 242.815,
+      "p99_us": 2062.335,
+      "p999_us": 3792.895,
+      "mean_us": 514.7824976525822
+    },
+    "stage_emit": {
+      "p50_us": 2.447,
+      "p99_us": 5.187,
+      "p999_us": 9.655,
+      "mean_us": 2.6381784037558687
+    },
+    "precision": 0.6995305164319249,
+    "recall": 0.45987654320987653,
+    "f1": 0.5549348230912478,
+    "class_accuracy": 0.714765100671141,
+    "ospa_m": 2.722014071696257,
+    "mota": 0.20370370370370372,
+    "motp_m": 1.6426273080011817,
+    "id_switches": 38,
+    "pos_rmse_m": 2.0918579663596635,
+    "range_rmse_m": 0.7768045700323613,
+    "vel_rmse_mps": 4.4139799751822055
+  },
+  {
+    "system": "GlintSDF (lock-free+ORT)",
+    "inference_backend": "ort-microdoppler-cnn-16x16",
+    "num_cells": 2,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 61440,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 15360,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 303,
+    "e2e": {
+      "p50_us": 729.599,
+      "p99_us": 3885.055,
+      "p999_us": 5500.927,
+      "mean_us": 1200.5305874587457
+    },
+    "stage_cleave": {
+      "p50_us": 53.535,
+      "p99_us": 211.199,
+      "p999_us": 350.463,
+      "mean_us": 60.80364356435644
+    },
+    "stage_weft": {
+      "p50_us": 667.135,
+      "p99_us": 3831.807,
+      "p999_us": 5455.871,
+      "mean_us": 1136.257689768977
+    },
+    "stage_emit": {
+      "p50_us": 2.283,
+      "p99_us": 9.919,
+      "p999_us": 135.167,
+      "mean_us": 3.486059405940594
+    },
+    "precision": 0.66996699669967,
+    "recall": 0.3132716049382716,
+    "f1": 0.4269190325972661,
+    "class_accuracy": 0.6650246305418719,
+    "ospa_m": 3.0670368738162996,
+    "mota": 0.0771604938271605,
+    "motp_m": 1.756212645270189,
+    "id_switches": 53,
+    "pos_rmse_m": 2.107985641508911,
+    "range_rmse_m": 1.5730258092943965,
+    "vel_rmse_mps": 6.234738267086938
+  },
+  {
+    "system": "GlintSDF (lock-free+ORT)",
+    "inference_backend": "ort-microdoppler-cnn-16x16",
+    "num_cells": 4,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 122880,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 30720,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 423,
+    "e2e": {
+      "p50_us": 1798.143,
+      "p99_us": 6918.143,
+      "p999_us": 7737.343,
+      "mean_us": 2263.3283782505914
+    },
+    "stage_cleave": {
+      "p50_us": 441.343,
+      "p99_us": 3162.111,
+      "p999_us": 3747.839,
+      "mean_us": 582.2839905437351
+    },
+    "stage_weft": {
+      "p50_us": 1324.031,
+      "p99_us": 5926.911,
+      "p999_us": 6742.015,
+      "mean_us": 1670.3924349881802
+    },
+    "stage_emit": {
+      "p50_us": 2.927,
+      "p99_us": 452.607,
+      "p999_us": 677.887,
+      "mean_us": 10.681104018912528
+    },
+    "precision": 0.7210401891252955,
+    "recall": 0.470679012345679,
+    "f1": 0.5695611577964519,
+    "class_accuracy": 0.8918032786885246,
+    "ospa_m": 2.235874425329578,
+    "mota": 0.1527777777777778,
+    "motp_m": 0.43744701537491976,
+    "id_switches": 88,
+    "pos_rmse_m": 0.9167446704306156,
+    "range_rmse_m": 0.598283524159565,
+    "vel_rmse_mps": 3.3338000747245267
+  },
+  {
+    "system": "GlintSDF (lock-free+ORT)",
+    "inference_backend": "ort-microdoppler-cnn-16x16",
+    "num_cells": 8,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 245760,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 61440,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 210,
+    "e2e": {
+      "p50_us": 57180.159,
+      "p99_us": 61538.303,
+      "p999_us": 61964.287,
+      "mean_us": 49443.82049523808
+    },
+    "stage_cleave": {
+      "p50_us": 257.023,
+      "p99_us": 4255.743,
+      "p999_us": 4354.047,
+      "mean_us": 610.2694095238097
+    },
+    "stage_weft": {
+      "p50_us": 56524.799,
+      "p99_us": 60555.263,
+      "p999_us": 60915.711,
+      "mean_us": 48829.432685714266
+    },
+    "stage_emit": {
+      "p50_us": 2.863,
+      "p99_us": 88.063,
+      "p999_us": 142.463,
+      "mean_us": 5.2953904761904775
+    },
+    "precision": 0.14285714285714285,
+    "recall": 0.046296296296296294,
+    "f1": 0.06993006993006994,
+    "class_accuracy": 0.7,
+    "ospa_m": 3.592956686055797,
+    "mota": -0.25617283950617287,
+    "motp_m": 1.3101373553371058,
+    "id_switches": 16,
+    "pos_rmse_m": 1.6808667174636478,
+    "range_rmse_m": 1.3666202272528263,
+    "vel_rmse_mps": 6.032685812035141
+  }
+]

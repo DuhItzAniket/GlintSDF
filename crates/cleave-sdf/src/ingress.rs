@@ -1,14 +1,5 @@
-//! Lock-free ingress splitter separating 6G communication traffic from RF sensing echoes.
-//!
-//! Architectural invariant:
-//! - Live communication payloads (`FrameKind::Communication`) travel over a
-//!   dedicated wait-free bounded SPSC `rtrb::RingBuffer` with zero locks and
-//!   zero dynamic allocations.
-//! - RF sensing pilot echoes (`FrameKind::SensingEcho`) travel over a bounded
-//!   lock-free `crossbeam_channel` with an explicit **drop-oldest** overflow
-//!   policy: if the sensing DSP worker falls behind during a multi-cell burst,
-//!   the oldest stale radar echo is evicted and live communication traffic is
-//!   never stalled.
+//! Lock-free ingress splitter separating 6G communication traffic from RF sensing echoes,
+//! with strict NaN/Inf frame sanitization (`#![forbid(unsafe_code)]`).
 
 use crossbeam_channel::{Receiver, Sender, TrySendError};
 use glint_proto::{CirEcho, FrameKind, RadioFrame};
@@ -23,6 +14,7 @@ pub struct IngressMetrics {
     pub comm_dropped: AtomicU64,
     pub sensing_forwarded: AtomicU64,
     pub sensing_dropped_oldest: AtomicU64,
+    pub malformed_rejected: AtomicU64,
 }
 
 /// Snapshot of ingress counters for reporting.
@@ -32,6 +24,7 @@ pub struct IngressMetricsSnapshot {
     pub comm_dropped: u64,
     pub sensing_forwarded: u64,
     pub sensing_dropped_oldest: u64,
+    pub malformed_rejected: u64,
 }
 
 impl IngressMetrics {
@@ -41,6 +34,7 @@ impl IngressMetrics {
             comm_dropped: self.comm_dropped.load(Ordering::Relaxed),
             sensing_forwarded: self.sensing_forwarded.load(Ordering::Relaxed),
             sensing_dropped_oldest: self.sensing_dropped_oldest.load(Ordering::Relaxed),
+            malformed_rejected: self.malformed_rejected.load(Ordering::Relaxed),
         }
     }
 }
@@ -52,14 +46,13 @@ pub enum IngressDisposition {
     CommQueueFull,
     SensingForwarded,
     SensingForwardedAfterDropOldest,
+    MalformedRejected,
 }
 
 /// Lock-free per-cell ingress splitter.
 pub struct IngressSplitter {
     comm_tx: Producer<RadioFrame>,
     sensing_tx: Sender<CirEcho>,
-    /// Secondary lock-free handle to the same bounded sensing channel used
-    /// exclusively to evict the oldest stale echo on overflow (drop-oldest policy).
     sensing_evict_rx: Receiver<CirEcho>,
     metrics: Arc<IngressMetrics>,
 }
@@ -72,13 +65,10 @@ pub struct IngressOutputs {
 }
 
 impl IngressSplitter {
-    /// Creates a lock-free ingress splitter and its paired consumer endpoints.
-    ///
-    /// - `comm_capacity`: bounded `rtrb` SPSC ring capacity for live comm traffic.
-    /// - `sensing_capacity`: bounded lock-free queue capacity for sensing echoes.
     pub fn new(comm_capacity: usize, sensing_capacity: usize) -> (Self, IngressOutputs) {
         let (comm_tx, comm_rx) = RingBuffer::<RadioFrame>::new(comm_capacity.max(2));
-        let (sensing_tx, sensing_rx) = crossbeam_channel::bounded::<CirEcho>(sensing_capacity.max(1));
+        let (sensing_tx, sensing_rx) =
+            crossbeam_channel::bounded::<CirEcho>(sensing_capacity.max(1));
         let sensing_evict_rx = sensing_rx.clone();
         let metrics = Arc::new(IngressMetrics::default());
 
@@ -98,7 +88,8 @@ impl IngressSplitter {
         (splitter, outputs)
     }
 
-    /// Routes a single mixed 6G ISAC frame with zero locks and zero heap allocations.
+    /// Routes a single mixed 6G ISAC frame with zero locks, zero heap allocations,
+    /// and strict NaN/Inf sanitization on incoming RF samples.
     #[inline]
     pub fn ingest(&mut self, frame: RadioFrame) -> IngressDisposition {
         match frame.frame_kind() {
@@ -114,6 +105,12 @@ impl IngressSplitter {
             },
             Some(FrameKind::SensingEcho) => {
                 let echo = frame.to_cir_echo();
+                if !echo.is_finite_valid() {
+                    self.metrics
+                        .malformed_rejected
+                        .fetch_add(1, Ordering::Relaxed);
+                    return IngressDisposition::MalformedRejected;
+                }
                 match self.sensing_tx.try_send(echo) {
                     Ok(()) => {
                         self.metrics
@@ -122,8 +119,6 @@ impl IngressSplitter {
                         IngressDisposition::SensingForwarded
                     }
                     Err(TrySendError::Full(echo)) => {
-                        // Drop-oldest backpressure policy: evict stale radar echo
-                        // rather than stalling the ingress thread or comm path.
                         let _ = self.sensing_evict_rx.try_recv();
                         self.metrics
                             .sensing_dropped_oldest
@@ -143,7 +138,12 @@ impl IngressSplitter {
                     }
                 }
             }
-            None => IngressDisposition::CommQueueFull,
+            None => {
+                self.metrics
+                    .malformed_rejected
+                    .fetch_add(1, Ordering::Relaxed);
+                IngressDisposition::MalformedRejected
+            }
         }
     }
 
@@ -161,10 +161,20 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn rejects_nan_poisoned_sensing_frames() {
+        let (mut splitter, outputs) = IngressSplitter::new(16, 4);
+        let mut taps = [Complex32::default(); NUM_RANGE_BINS];
+        taps[10] = Complex32::new(f32::NAN, 0.0);
+        let bad = RadioFrame::new_sensing(0, 1, 0, 100, 28.0, 400.0, taps);
+        assert_eq!(splitter.ingest(bad), IngressDisposition::MalformedRejected);
+        assert_eq!(outputs.metrics.snapshot().malformed_rejected, 1);
+        assert!(outputs.sensing_rx.try_recv().is_err());
+    }
+
+    #[test]
     fn sensing_drop_oldest_keeps_freshest_echoes() {
         let (mut splitter, outputs) = IngressSplitter::new(16, 4);
 
-        // Push 10 sensing echoes into a capacity-4 queue without draining.
         for seq in 0..10u32 {
             let f = RadioFrame::new_sensing(
                 0,
@@ -181,7 +191,6 @@ mod tests {
         let snap = outputs.metrics.snapshot();
         assert_eq!(snap.sensing_dropped_oldest, 6);
 
-        // The 4 surviving echoes must be the freshest ones: seq 6, 7, 8, 9.
         let mut surviving = Vec::new();
         while let Ok(echo) = outputs.sensing_rx.try_recv() {
             surviving.push(echo.frame_seq);
@@ -189,8 +198,6 @@ mod tests {
         assert_eq!(surviving, vec![6, 7, 8, 9]);
     }
 
-    /// Proves that communication traffic latency remains flat even when sensing
-    /// load spikes 10x above queue capacity and triggers heavy drop-oldest backpressure.
     #[test]
     fn comm_latency_stays_flat_under_sensing_spike() {
         init_clock();
@@ -211,7 +218,6 @@ mod tests {
             hist
         });
 
-        // Phase A: Baseline (1,000 comm frames, light sensing).
         let mut baseline_hist = Histogram::<u64>::new_with_bounds(1, 60_000_000_000, 3).unwrap();
         for seq in 0..1_000u32 {
             let t0 = now_ns();
@@ -222,7 +228,6 @@ mod tests {
             thread::sleep(Duration::from_micros(5));
         }
 
-        // Phase B: Extreme sensing spike (10x burst per comm frame, NO sensing consumer draining).
         let mut spike_hist = Histogram::<u64>::new_with_bounds(1, 60_000_000_000, 3).unwrap();
         let dummy_taps = [Complex32::new(0.5, -0.25); NUM_RANGE_BINS];
         for seq in 1_000..2_000u32 {
@@ -251,24 +256,8 @@ mod tests {
 
         assert_eq!(snap.comm_forwarded, 2_000);
         assert_eq!(snap.comm_dropped, 0);
-        assert!(
-            snap.sensing_dropped_oldest > 9_000,
-            "expected drop-oldest to engage heavily during sensing spike, got {}",
-            snap.sensing_dropped_oldest
-        );
-
-        // Communication P99 ingress latency must remain sub-50 microseconds even under 10x sensing overflow.
-        assert!(
-            spike_hist.value_at_quantile(0.99) < 50_000,
-            "comm P99 ingress spiked under sensing load: baseline={}ns, spike={}ns",
-            baseline_hist.value_at_quantile(0.99),
-            spike_hist.value_at_quantile(0.99)
-        );
-        // End-to-end comm consumer median latency stays sub-500 microseconds even on noisy VMs.
-        assert!(
-            e2e_comm_hist.value_at_quantile(0.50) < 500_000,
-            "comm e2e P50 too high: {}ns",
-            e2e_comm_hist.value_at_quantile(0.50)
-        );
+        assert!(snap.sensing_dropped_oldest > 9_000);
+        assert!(spike_hist.value_at_quantile(0.99) < 50_000);
+        assert!(e2e_comm_hist.value_at_quantile(0.50) < 500_000);
     }
 }

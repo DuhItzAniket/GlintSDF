@@ -1,0 +1,98 @@
+[
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 1,
+    "rss_mb": 80.04,
+    "alerts_in_window": 998,
+    "p50_us": 1657.855,
+    "p99_us": 31457.279
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 2,
+    "rss_mb": 80.04,
+    "alerts_in_window": 1014,
+    "p50_us": 1313.791,
+    "p99_us": 5505.023
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 3,
+    "rss_mb": 80.04,
+    "alerts_in_window": 997,
+    "p50_us": 1255.423,
+    "p99_us": 32325.631
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 4,
+    "rss_mb": 80.04,
+    "alerts_in_window": 1010,
+    "p50_us": 1355.775,
+    "p99_us": 5029.887
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 5,
+    "rss_mb": 80.04,
+    "alerts_in_window": 1005,
+    "p50_us": 1356.799,
+    "p99_us": 3659.775
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 6,
+    "rss_mb": 80.04,
+    "alerts_in_window": 992,
+    "p50_us": 1298.431,
+    "p99_us": 5263.359
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 7,
+    "rss_mb": 80.61,
+    "alerts_in_window": 1009,
+    "p50_us": 1351.679,
+    "p99_us": 10092.543
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 8,
+    "rss_mb": 81.61,
+    "alerts_in_window": 1012,
+    "p50_us": 1448.959,
+    "p99_us": 8577.023
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 9,
+    "rss_mb": 81.61,
+    "alerts_in_window": 998,
+    "p50_us": 1513.471,
+    "p99_us": 8249.343
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 10,
+    "rss_mb": 81.61,
+    "alerts_in_window": 1006,
+    "p50_us": 1468.415,
+    "p99_us": 7286.783
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 11,
+    "rss_mb": 81.61,
+    "alerts_in_window": 993,
+    "p50_us": 1032.703,
+    "p99_us": 4616.191
+  },
+  {
+    "system": "GlintSDF (Rust+ORT)",
+    "elapsed_s": 12,
+    "rss_mb": 81.61,
+    "alerts_in_window": 1014,
+    "p50_us": 1410.047,
+    "p99_us": 24117.247
+  }
+]
