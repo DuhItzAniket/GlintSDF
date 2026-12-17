@@ -1,0 +1,34 @@
+[
+  {
+    "provider": "CPUExecutionProvider",
+    "active_providers": [
+      "CPUExecutionProvider"
+    ],
+    "p50_us": 122.43,
+    "p99_us": 145.19,
+    "p999_us": 201.32,
+    "mean_us": 124.95
+  },
+  {
+    "provider": "CUDAExecutionProvider",
+    "active_providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "p50_us": 157.1,
+    "p99_us": 202.08,
+    "p999_us": 217.53,
+    "mean_us": 161.3
+  },
+  {
+    "provider": "TensorRTExecutionProvider (FP16)",
+    "active_providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "p50_us": 157.1,
+    "p99_us": 244.79,
+    "p999_us": 311.25,
+    "mean_us": 162.81
+  }
+]

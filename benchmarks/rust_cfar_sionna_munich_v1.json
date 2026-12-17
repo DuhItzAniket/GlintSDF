@@ -1,0 +1,48 @@
+[
+  {
+    "system": "GlintSDF (lock-free+CFAR)",
+    "inference_backend": "ca-cfar-2d-sat-cpu",
+    "num_cells": 4,
+    "cpis_per_cell": 240,
+    "comm_frames_sent": 122880,
+    "comm_frames_dropped": 0,
+    "sensing_echoes_sent": 30720,
+    "sensing_dropped_oldest": 0,
+    "alerts_emitted": 426,
+    "e2e": {
+      "p50_us": 1033.727,
+      "p99_us": 7139.327,
+      "p999_us": 11141.119,
+      "mean_us": 2519.64304225352
+    },
+    "stage_cleave": {
+      "p50_us": 169.727,
+      "p99_us": 1106.943,
+      "p999_us": 5599.231,
+      "mean_us": 285.7393051643192
+    },
+    "stage_weft": {
+      "p50_us": 844.799,
+      "p99_us": 6868.991,
+      "p999_us": 11001.855,
+      "mean_us": 2230.343061032864
+    },
+    "stage_emit": {
+      "p50_us": 2.813,
+      "p99_us": 29.487,
+      "p999_us": 71.039,
+      "mean_us": 3.6959061032863865
+    },
+    "precision": 0.7230046948356808,
+    "recall": 0.47530864197530864,
+    "f1": 0.5735567970204841,
+    "class_accuracy": 0.577922077922078,
+    "ospa_m": 2.228263593376626,
+    "mota": 0.1635802469135802,
+    "motp_m": 0.43600960689770096,
+    "id_switches": 84,
+    "pos_rmse_m": 0.9070685096435811,
+    "range_rmse_m": 0.6256779704962996,
+    "vel_rmse_mps": 3.2620271038281836
+  }
+]

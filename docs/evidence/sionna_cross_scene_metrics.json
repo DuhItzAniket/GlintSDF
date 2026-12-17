@@ -1,0 +1,121 @@
+{
+  "model": "GlintSDFMicroDoppler2DCNN",
+  "input_shape": [
+    1,
+    1,
+    16,
+    16
+  ],
+  "model_size_kib": 59.99,
+  "train_patches": 2004,
+  "val_patches": 501,
+  "train_acc": 0.9441,
+  "val_acc_ort": 0.8263,
+  "val_confusion_matrix": [
+    [
+      45,
+      11,
+      0,
+      3
+    ],
+    [
+      5,
+      98,
+      3,
+      14
+    ],
+    [
+      1,
+      4,
+      160,
+      13
+    ],
+    [
+      8,
+      19,
+      6,
+      111
+    ]
+  ],
+  "val_per_class": {
+    "clutter": {
+      "precision": 0.7627,
+      "recall": 0.7627,
+      "f1": 0.7627,
+      "support": 59
+    },
+    "pedestrian": {
+      "precision": 0.7424,
+      "recall": 0.8167,
+      "f1": 0.7778,
+      "support": 120
+    },
+    "vehicle": {
+      "precision": 0.9467,
+      "recall": 0.8989,
+      "f1": 0.9222,
+      "support": 178
+    },
+    "uav": {
+      "precision": 0.7872,
+      "recall": 0.7708,
+      "f1": 0.7789,
+      "support": 144
+    }
+  },
+  "cross_scene_trace": "/content/drive/MyDrive/GlintSDF/datasets/etoile_sionna_v2_4cell.bin",
+  "cross_scene_patches": 1773,
+  "cross_scene_acc_ort": 0.714,
+  "cross_scene_confusion_matrix": [
+    [
+      135,
+      25,
+      1,
+      15
+    ],
+    [
+      25,
+      239,
+      152,
+      101
+    ],
+    [
+      7,
+      29,
+      487,
+      47
+    ],
+    [
+      14,
+      76,
+      15,
+      405
+    ]
+  ],
+  "cross_scene_per_class": {
+    "clutter": {
+      "precision": 0.7459,
+      "recall": 0.767,
+      "f1": 0.7563,
+      "support": 176
+    },
+    "pedestrian": {
+      "precision": 0.6477,
+      "recall": 0.4623,
+      "f1": 0.5395,
+      "support": 517
+    },
+    "vehicle": {
+      "precision": 0.7435,
+      "recall": 0.8544,
+      "f1": 0.7951,
+      "support": 570
+    },
+    "uav": {
+      "precision": 0.713,
+      "recall": 0.7941,
+      "f1": 0.7514,
+      "support": 510
+    }
+  }
+}

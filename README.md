@@ -202,10 +202,20 @@ python3 scripts/run_snr_ablation.py
 
 ---
 
-## NVIDIA 6G Developer Program Frameworks & GPU Proof Evidence
+## NVIDIA 6G Developer Program Frameworks & Verified A100 GPU Evidence
+
 - **3D Electromagnetic Ray Tracing**: [`NVlabs/sionna`](https://github.com/NVlabs/sionna) — Sionna RT (`PathSolver` / Mitsuba 3 `munich` & `etoile` 3D scenes)
 - **GPU-Accelerated AI-RAN**: [`NVIDIA/aerial-cuda-accelerated-ran`](https://github.com/NVIDIA/aerial-cuda-accelerated-ran) · [`NVIDIA/aerial-framework`](https://github.com/NVIDIA/aerial-framework)
-- **GPU Verification & Nsight Proof Artifacts**: Run [`02_sionna_rt_3d_moving_mesh_and_nsight.ipynb`](https://colab.research.google.com/drive/1PUU0fAs5OOzZkRWxYw-PKW6_xEvBRS5U) on an NVIDIA GPU runtime and follow [`docs/NVIDIA_DEVTOOLS_EVIDENCE.md`](docs/NVIDIA_DEVTOOLS_EVIDENCE.md) to archive `nvidia-smi`, Mitsuba 3D rendered scenes, TensorRT FP16 benchmarks, and Nsight Systems (`.nsys-rep`) captures.
+- **Verified NVIDIA A100-SXM4-80GB Proof ([`docs/NVIDIA_DEVTOOLS_EVIDENCE.md`](docs/NVIDIA_DEVTOOLS_EVIDENCE.md))**:
+  - **Hardware & SDKs** ([`gpu_env_proof.txt`](docs/evidence/gpu_env_proof.txt)): `NVIDIA A100-SXM4-80GB` (`Driver 580.82.07`, `CUDA 13.0 / V13.0.88`, `NVIDIA Nsight Systems 2025.3.1.0`).
+  - **3D Sionna RT Cross-Scene Validation** ([`sionna_cross_scene_metrics.json`](docs/evidence/sionna_cross_scene_metrics.json)): Trained on 3D ray-traced **Munich** (`82.63%` patch → **`89.5%`** 4-cell EKF fused accuracy, `0.94 m` RMSE) and evaluated **zero-shot on unseen 3D Étoile** (`71.40%` patch → **`85.5%`** 4-cell EKF fused accuracy, `1.07 m` RMSE).
+  - **Nsight Systems A100 Kernel Profile** ([`nsys_stats_summary.txt`](docs/evidence/nsys_stats_summary.txt)): **`44.4 µs`** pure A100 GPU compute (`implicit_convolve_sgemm`, `cudnn::pooling_fw_4d_kernel`, `cublasGemv`) + **`6.69 µs`** H2D/D2D/D2H transfers per inference, revealing `~106 µs` eager host `cudaLaunchKernel` overhead (`157.1 µs` eager CUDA EP vs. `122.4 µs` L1-resident CPU EP) and motivating CUDA Graph / TensorRT kernel fusion for large multi-cell batches.
+  - **Reproduce on Colab+ GPU**: [`02_sionna_rt_3d_moving_mesh_and_nsight.ipynb`](https://colab.research.google.com/drive/1PUU0fAs5OOzZkRWxYw-PKW6_xEvBRS5U)
+
+<p align="center">
+  <img src="docs/evidence/munich_3d_raytraced.png" width="49%" alt="NVIDIA Sionna RT 3D Munich Scene on A100"/>
+  <img src="docs/evidence/etoile_3d_raytraced.png" width="49%" alt="NVIDIA Sionna RT 3D Etoile Multipath Rays on A100"/>
+</p>
 
 ---
 
